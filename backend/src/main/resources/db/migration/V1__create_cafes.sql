@@ -1,0 +1,4 @@
+CREATE TABLE cafes (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(120) NOT NULL CHECK (btrim(name) <> '')
+);
