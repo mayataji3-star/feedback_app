@@ -1,18 +1,21 @@
 services:
   database:
     image: postgres:17-alpine
+    ports:
+    - 127.0.0.1:5432:5432
     environment:
       POSTGRES_DB: cafe_feedback
       POSTGRES_USER: cafe_app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cafe_local_dev}
     volumes:
-      - feedback_data:/var/lib/postgresql/data
+    - feedback_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cafe_app -d cafe_feedback"]
+      test:
+      - CMD-SHELL
+      - pg_isready -U cafe_app -d cafe_feedback
       interval: 5s
       timeout: 3s
       retries: 12
-
   backend:
     build: ./backend
     environment:
@@ -22,13 +25,12 @@ services:
     depends_on:
       database:
         condition: service_healthy
-
   frontend:
     build: ./frontend
     ports:
-      - "127.0.0.1:4200:80"
+    - 127.0.0.1:4200:80
     depends_on:
-      - backend
-
+    - backend
 volumes:
-  feedback_data:
+  feedback_data: null
+name: cafe-feedback-stage-1

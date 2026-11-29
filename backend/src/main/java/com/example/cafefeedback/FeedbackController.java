@@ -1,0 +1,44 @@
+package com.example.cafefeedback;
+
+import java.util.Arrays;
+import java.util.List;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+public class FeedbackController {
+    private final FeedbackService service;
+
+    public FeedbackController(FeedbackService service) {
+        this.service = service;
+    }
+
+    public record Choice(String value, String label) {}
+    public record Options(List<Choice> sources, List<Choice> categories) {}
+
+    @GetMapping("/feedback")
+    public FeedbackService.Board list() {
+        return service.board();
+    }
+
+    @PostMapping("/feedback")
+    @ResponseStatus(HttpStatus.CREATED)
+    public FeedbackEntry save(@Valid @RequestBody FeedbackRequest request) {
+        return service.save(request);
+    }
+
+    @GetMapping("/options")
+    public Options options() {
+        return new Options(
+            Arrays.stream(FeedbackSource.values()).map(x -> new Choice(x.name(), x.label())).toList(),
+            Arrays.stream(FeedbackCategory.values()).map(x -> new Choice(x.name(), x.label())).toList()
+        );
+    }
+}

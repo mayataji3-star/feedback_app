@@ -14,8 +14,18 @@
             "tsConfig": "tsconfig.json",
             "outputPath": "dist/cafe-feedback"
           }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "buildTarget": "cafe-feedback:build",
+            "proxyConfig": "proxy.conf.json"
+          }
         }
       }
     }
+  },
+  "cli": {
+    "analytics": "32740bac-2dc1-4d04-b9a9-4af653a4e80f"
   }
 }
