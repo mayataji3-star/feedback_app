@@ -79,6 +79,17 @@ public class FeedbackService {
             savedAt);
     }
 
+    @Transactional(readOnly = true)
+    public FeedbackEntry get(long id) {
+        long cafeId = demoCafeId(false);
+        List<FeedbackEntry> entries = jdbc.query(
+            "SELECT * FROM feedback WHERE cafe_id = ? AND id = ?", this::mapEntry, cafeId, id);
+        if (entries.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback was not found.");
+        }
+        return entries.getFirst();
+    }
+
     private long demoCafeId(boolean lock) {
         String sql = "SELECT id FROM cafes WHERE is_demo = TRUE";
         if (lock) {

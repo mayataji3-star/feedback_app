@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,6 +33,11 @@ public class FeedbackController {
     @ResponseStatus(HttpStatus.CREATED)
     public FeedbackEntry save(@Valid @RequestBody FeedbackRequest request) {
         return service.save(request);
+    }
+
+    @GetMapping("/feedback/{id}")
+    public FeedbackEntry get(@PathVariable long id) {
+        return service.get(id);
     }
 
     @GetMapping("/options")
