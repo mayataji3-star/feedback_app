@@ -5,3 +5,5 @@ frontend/.angular/
 backend/target/
 
 *.log
+
+STUDY_NOTES.md

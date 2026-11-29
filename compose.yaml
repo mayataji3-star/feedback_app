@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: cafe_feedback
       POSTGRES_USER: cafe_app
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cafe_local_dev}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-cafe_local_dev}
     volumes:
     - feedback_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +21,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/cafe_feedback
       SPRING_DATASOURCE_USERNAME: cafe_app
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-cafe_local_dev}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-cafe_local_dev}
     depends_on:
       database:
         condition: service_healthy
