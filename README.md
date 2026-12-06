@@ -2,7 +2,7 @@
 
 A web app for café staff to save customer feedback and view it in one place.
 
-[![Stage 1 checks](https://github.com/mayataji3-star/feedback_app/actions/workflows/ci.yml/badge.svg)](https://github.com/mayataji3-star/feedback_app/actions/workflows/ci.yml)
+[![Project checks](https://github.com/mayataji3-star/feedback_app/actions/workflows/ci.yml/badge.svg)](https://github.com/mayataji3-star/feedback_app/actions/workflows/ci.yml)
 
 ## Requirements
 
@@ -91,10 +91,25 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 - Reject entry 51 with HTTP 409 while keeping existing entries readable.
 - Prevent unchanged retries from creating duplicate entries.
 
+## Accounts and sessions
+
+Choose **Sign up**, enter an email and a password of at least 12 characters, then log in. Email matching ignores letter case. Passwords are stored as BCrypt hashes; passwords longer than 72 UTF-8 bytes are rejected.
+
+Spring Security authenticates requests with an HttpOnly JSESSIONID session cookie. The browser sends it automatically to the same address as the frontend. Sessions expire after 30 minutes of inactivity. Log out invalidates the session and deletes its cookie. Current-user responses contain only the account ID, email and creation date.
+
+Angular gets a CSRF token from GET /api/auth/csrf and sends it in the returned header on POST requests, including signup, login and logout. It obtains a fresh token after login and logout. Keep CSRF protection enabled when using session cookies.
+
+For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development uses false. Sessions are stored in the backend's memory, so restarting it logs users out.
+
 ## API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
+| POST | /api/auth/signup | Create an account from JSON email/password; return 201 or 409 for duplicate email |
+| POST | /api/auth/login | Log in using form-encoded email/password; return account details or a generic 401 |
+| POST | /api/auth/logout | Invalidate the session and return 204 |
+| GET | /api/auth/me | Return the current account, or 401 if not logged in |
+| GET | /api/auth/csrf | Obtain the CSRF token and header name |
 | GET | /api/feedback | List feedback and monthly usage |
 | GET | /api/feedback/{id} | Fetch one entry; return 404 when missing |
 | POST | /api/feedback | Save feedback |
@@ -120,7 +135,7 @@ npm ci
 npm run build
 ```
 
-GitHub Actions runs backend tests against PostgreSQL, builds Angular, and tests the Docker services together on every push and pull request.
+GitHub Actions runs backend tests against PostgreSQL, builds Angular, and tests signup, login, current-user lookup, feedback and logout through the Docker services on every push and pull request.
 
 See the [GitHub checks](https://github.com/mayataji3-star/feedback_app/actions/workflows/ci.yml) for results.
 
@@ -128,7 +143,7 @@ See the [GitHub checks](https://github.com/mayataji3-star/feedback_app/actions/w
 
 See ARCHITECTURE.md for the request flow and database design.
 
-Stage 1 implements feedback entry and listing for a sample café. Login, organisation permissions, AI summaries and simulated billing are planned for later stages.
+The app supports accounts, session login and feedback entry/listing for one shared sample café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Organisation permissions, separate customer workspaces, AI summaries and simulated billing are planned for later stages.
 
 ## Stop the application
 

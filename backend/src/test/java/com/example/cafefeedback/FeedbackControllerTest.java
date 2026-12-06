@@ -1,6 +1,8 @@
 package com.example.cafefeedback;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,13 +24,18 @@ class FeedbackControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean FeedbackService service;
 
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postFeedback() {
+        var principal = new AccountPrincipal(1, "fixture@x.com", "unused", OffsetDateTime.parse("2026-11-15T12:00:00Z"));
+        return post("/api/feedback").with(user(principal)).with(csrf());
+    }
+
     private static final String ID = "d0652e52-f827-4f6b-aa53-d4b621bf4586";
 
     @Test
     void acceptsAllowedValuesAndAnOptionalCategory() throws Exception {
-        when(service.save(any())).thenReturn(new FeedbackEntry(1, "Friendly staff",
+        when(service.save(any(), anyLong())).thenReturn(new FeedbackEntry(1, "Friendly staff",
             FeedbackSource.IN_PERSON, null, OffsetDateTime.parse("2026-11-29T10:00:00Z")));
-        mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"comment":"Friendly staff","source":"IN_PERSON","category":null,"requestId":"%s"}
                 """.formatted(ID)))
@@ -38,7 +45,7 @@ class FeedbackControllerTest {
 
     @Test
     void rejectsBlankCommentsBeforeCallingTheService() throws Exception {
-        mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"comment":"   ","source":"IN_PERSON","requestId":"%s"}
                 """.formatted(ID)))
@@ -56,7 +63,7 @@ class FeedbackControllerTest {
             {"comment":"Hello","source":"OTHER","category":"anything","requestId":"%s"}
             """.formatted(ID)
         }) {
-            mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON).content(body))
+            mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(service);
@@ -72,7 +79,7 @@ class FeedbackControllerTest {
             {"comment":"Hello","requestId":"%s"}
             """.formatted(ID)
         }) {
-            mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON).content(body))
+            mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(service);
@@ -80,7 +87,7 @@ class FeedbackControllerTest {
 
     @Test
     void rejectsAttemptsToChooseACafeThroughTheRequestBody() throws Exception {
-        mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"comment":"Hello","source":"OTHER","cafeId":999,"requestId":"%s"}
                 """.formatted(ID)))
@@ -90,9 +97,9 @@ class FeedbackControllerTest {
 
     @Test
     void returnsTheMonthlyLimitMessage() throws Exception {
-        when(service.save(any())).thenThrow(new ResponseStatusException(
+        when(service.save(any(), anyLong())).thenThrow(new ResponseStatusException(
             HttpStatus.CONFLICT, "Monthly limit reached."));
-        mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"comment":"Hello","source":"OTHER","requestId":"%s"}
                 """.formatted(ID)))

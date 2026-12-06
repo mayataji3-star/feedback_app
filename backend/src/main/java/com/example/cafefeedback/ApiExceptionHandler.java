@@ -25,12 +25,27 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ApiError> unreadable() {
         return ResponseEntity.badRequest().body(new ApiError(
-            "Send a valid comment, an allowed source and category, and a valid request ID."));
+            "Send valid JSON with the required fields and allowed values."));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiError> status(ResponseStatusException exception) {
         return ResponseEntity.status(exception.getStatusCode()).body(new ApiError(exception.getReason()));
+    }
+
+    @ExceptionHandler(UserAccountService.EmailAlreadyRegisteredException.class)
+    ResponseEntity<ApiError> duplicateEmail(UserAccountService.EmailAlreadyRegisteredException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(exception.getMessage()));
+    }
+
+    @ExceptionHandler(UserAccountService.InvalidPasswordException.class)
+    ResponseEntity<ApiError> password(UserAccountService.InvalidPasswordException exception) {
+        return ResponseEntity.badRequest().body(new ApiError(exception.getMessage()));
+    }
+
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    ResponseEntity<ApiError> invalidAccount() {
+        return ResponseEntity.badRequest().body(new ApiError("Enter a valid email and password."));
     }
 
     @ExceptionHandler(DataAccessException.class)

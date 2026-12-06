@@ -1,4 +1,4 @@
-name: Stage 1 checks
+name: Project checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -54,20 +54,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up --build -d
-      - name: Check health and save/read through nginx
-        shell: bash
-        run: |
-          for attempt in {1..90}; do
-            if curl -fsS http://localhost:4200/api/health | grep -q '"status":"UP"'; then break; fi
-            sleep 2
-          done
-          curl -fsS http://localhost:4200/ > /tmp/page.html
-          grep -q '<app-root' /tmp/page.html
-          curl -fsS http://localhost:4200/api/health | grep '"status":"UP"'
-          curl -fsS -X POST http://localhost:4200/api/feedback \
-            -H 'Content-Type: application/json' \
-            -d '{"comment":"CI smoke test","source":"OTHER","requestId":"d0652e52-f827-4f6b-aa53-d4b621bf4586"}'
-          curl -fsS http://localhost:4200/api/feedback | grep 'CI smoke test'
+      - name: Check session login and feedback through nginx
+        run: python3 scripts/smoke_auth.py --base-url http://localhost:4200
       - run: docker compose logs --no-color
         if: failure()
       - run: docker compose down -v

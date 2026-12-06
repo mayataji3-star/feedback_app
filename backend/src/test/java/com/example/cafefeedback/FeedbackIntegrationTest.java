@@ -9,63 +9,37 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
-import org.testcontainers.containers.PostgreSQLContainer;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(FeedbackIntegrationTest.FixedTime.class)
-class FeedbackIntegrationTest {
-    // This fixture never uses the application's normal database settings.
-    // Local defaults start a disposable PostgreSQL 17 container, which is stopped at JVM exit.
-    static PostgreSQLContainer<?> container;
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry properties) {
-        String url = System.getenv("TEST_DATABASE_URL");
-        if (url == null || url.isBlank()) {
-            container = new PostgreSQLContainer<>("postgres:17-alpine")
-                .withDatabaseName("feedback_test").withUsername("test").withPassword("test");
-            container.start();
-            properties.add("spring.datasource.url", container::getJdbcUrl);
-            properties.add("spring.datasource.username", container::getUsername);
-            properties.add("spring.datasource.password", container::getPassword);
-        } else {
-            if (!url.matches("jdbc:postgresql://[^/]+/[a-zA-Z0-9_]+_test")) {
-                throw new IllegalArgumentException("TEST_DATABASE_URL must name an isolated database ending in _test.");
-            }
-            properties.add("spring.datasource.url", () -> url);
-            properties.add("spring.datasource.username", () -> System.getenv("TEST_DATABASE_USERNAME"));
-            properties.add("spring.datasource.password", () -> System.getenv("TEST_DATABASE_PASSWORD"));
-        }
-    }
-    @TestConfiguration
-    static class FixedTime {
-        @Bean @Primary Clock testClock() {
-            return Clock.fixed(Instant.parse("2026-11-15T12:00:00Z"), ZoneOffset.UTC);
-        }
-    }
+class FeedbackIntegrationTest extends PostgresIntegrationSupport {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired FeedbackService service;
+    @Autowired UserAccountService accounts;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+    @Autowired org.springframework.web.context.WebApplicationContext context;
+    long fixtureUserId;
     long cafe;
 
     @BeforeEach
     void cleanIsolatedFixture() {
         jdbc.update("DELETE FROM feedback");
+        jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM cafes WHERE is_demo = FALSE");
         cafe = jdbc.queryForObject("SELECT id FROM cafes WHERE is_demo = TRUE", Long.class);
+        UserAccount fixture = accounts.create("fixture@x.com", "Fixture password 123!");
+        fixtureUserId = fixture.id();
+        var principal = new AccountPrincipal(fixture.id(), fixture.email(), "unused", fixture.createdAt());
+        mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+            .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
+            .defaultRequest(get("/")
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal))
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+            .build();
     }
     FeedbackRequest request(String comment) {
         return new FeedbackRequest(comment, FeedbackSource.IN_PERSON, FeedbackCategory.SERVICE, UUID.randomUUID());
@@ -82,7 +56,7 @@ class FeedbackIntegrationTest {
     @Test
     void flywayBuildsRealPostgresSchema() {
         assertThat(jdbc.queryForObject("SELECT version()", String.class)).contains("PostgreSQL 17");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(3);
         assertThat(service.board().cafeName()).isEqualTo("Demo Café");
     }
     @Test
@@ -158,11 +132,11 @@ class FeedbackIntegrationTest {
     void unchangedRetryIsNotCountedTwiceEvenAtLimit() {
         seed(49, OffsetDateTime.parse("2026-11-10T12:00:00Z"));
         FeedbackRequest request = request("One submission");
-        FeedbackEntry first = service.save(request);
-        assertThat(service.save(request).id()).isEqualTo(first.id());
+        FeedbackEntry first = service.save(request, fixtureUserId);
+        assertThat(service.save(request, fixtureUserId).id()).isEqualTo(first.id());
         assertThat(service.board().usedThisMonth()).isEqualTo(50);
         var changed = new FeedbackRequest("Changed", request.source(), request.category(), request.requestId());
-        assertThatThrownBy(() -> service.save(changed)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.save(changed, fixtureUserId)).isInstanceOf(ResponseStatusException.class);
     }
     @Test
     void otherCafeFeedbackIsNotListedOrFetched() throws Exception {
@@ -181,7 +155,7 @@ class FeedbackIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
         Callable<Boolean> submit = () -> {
             start.await();
-            try { service.save(request("Concurrent submission")); return true; }
+            try { service.save(request("Concurrent submission"), fixtureUserId); return true; }
             catch (ResponseStatusException ex) {
                 if (ex.getStatusCode().value() == 409) return false;
                 throw ex;
@@ -194,5 +168,73 @@ class FeedbackIntegrationTest {
                 .containsExactlyInAnyOrder(true, false);
             assertThat(service.board().usedThisMonth()).isEqualTo(50);
         } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void accountCreationStoresOnlySaltedBcryptHashes() {
+        UserAccount account = accounts.create(" Maya@x.com ", "Example password 123!");
+        assertThat(account.email()).isEqualTo("maya@x.com");
+        assertThat(account.createdAt().toInstant()).isEqualTo(Instant.parse("2026-11-15T12:00:00Z"));
+        String stored = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, account.id());
+        assertThat(stored).startsWith("$2a$12$").isNotEqualTo("Example password 123!");
+        assertThat(passwordEncoder.matches("Example password 123!", stored)).isTrue();
+        assertThat(passwordEncoder.matches("Wrong password", stored)).isFalse();
+        UserAccount another = accounts.create("another@x.com", "Example password 123!");
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, another.id()))
+            .isNotEqualTo(stored);
+        assertThat(account.toString()).doesNotContain(stored, "Example password 123!");
+    }
+
+    @Test
+    void databaseEmailUniquenessIgnoresCaseEvenWithoutTheService() {
+        UserAccount account = accounts.create("Maya@x.com", "Example password 123!");
+        String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, account.id());
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO users(email,password_hash) VALUES (?,?)", "MAYA@X.COM", hash))
+            .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        assertThatThrownBy(() -> accounts.create("MAYA@X.COM", "Another password"))
+            .isInstanceOf(UserAccountService.EmailAlreadyRegisteredException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = 'maya@x.com'", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void databaseRejectsPlaintextPasswordStorage() {
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO users(email,password_hash) VALUES (?,?)", "maya@x.com", "plaintext"))
+            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = 'maya@x.com'", Long.class)).isZero();
+    }
+
+    @Test
+    void feedbackAuthorIsOptionalButMustReferenceAnExistingUser() {
+        seed(1, OffsetDateTime.parse("2026-11-10T12:00:00Z"));
+        FeedbackEntry entry = service.get(jdbc.queryForObject("SELECT id FROM feedback", Long.class));
+        assertThat(jdbc.queryForObject("SELECT created_by FROM feedback WHERE id = ?", Long.class, entry.id())).isNull();
+        UserAccount author = accounts.create("author@x.com", "Example password 123!");
+        jdbc.update("UPDATE feedback SET created_by = ? WHERE id = ?", author.id(), entry.id());
+        assertThat(jdbc.queryForObject("SELECT created_by FROM feedback WHERE id = ?", Long.class, entry.id())).isEqualTo(author.id());
+        assertThatThrownBy(() -> jdbc.update("UPDATE feedback SET created_by = -999 WHERE id = ?", entry.id()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM users WHERE id = ?", author.id()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void upgradingFromV2PreservesExistingFeedbackWithoutInventingAnAuthor() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource())
+                .schemas(schema).defaultSchema(schema).target("2").load().migrate();
+            long cafeId = jdbc.queryForObject("SELECT id FROM " + schema + ".cafes WHERE is_demo", Long.class);
+            long entryId = jdbc.queryForObject("INSERT INTO " + schema + ".feedback "
+                + "(cafe_id,request_id,comment,source,created_at) VALUES (?,gen_random_uuid(),'Existing feedback','OTHER',now()) RETURNING id",
+                Long.class, cafeId);
+            org.flywaydb.core.Flyway.configure().dataSource(jdbc.getDataSource())
+                .schemas(schema).defaultSchema(schema).load().migrate();
+            assertThat(jdbc.queryForObject("SELECT comment FROM " + schema + ".feedback WHERE id = ?", String.class, entryId))
+                .isEqualTo("Existing feedback");
+            assertThat(jdbc.queryForObject("SELECT created_by FROM " + schema + ".feedback WHERE id = ?", Long.class, entryId)).isNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema + ".users", Long.class)).isZero();
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
     }
 }

@@ -1,8 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { HttpClient, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { forkJoin } from 'rxjs';
+import { AuthService, csrfInterceptor } from './auth';
 
 interface Choice {
   value: string;
@@ -39,6 +40,15 @@ interface Board {
 })
 class AppComponent {
   private readonly http = inject(HttpClient);
+  readonly auth = inject(AuthService);
+  readonly authLoading = signal(true);
+  readonly authReady = signal(false);
+  readonly authBusy = signal(false);
+  readonly authError = signal('');
+  readonly authNotice = signal('');
+  authMode: 'login' | 'signup' = 'login';
+  authEmail = '';
+  authPassword = '';
   readonly board = signal<Board | null>(null);
   readonly options = signal<Options>({ sources: [], categories: [] });
   readonly loading = signal(true);
@@ -51,11 +61,103 @@ class AppComponent {
   private attemptedPayload = '';
   private requestId = '';
 
-  constructor() {
-    this.refresh();
+  constructor() { this.checkSession(); }
+
+  checkSession(): void {
+    this.authLoading.set(true);
+    this.authReady.set(false);
+    this.authError.set('');
+    this.auth.initialize().subscribe({
+      next: user => {
+        this.authLoading.set(false);
+        this.authReady.set(true);
+        this.loading.set(false);
+        if (user) this.refresh();
+      },
+      error: () => {
+        this.authLoading.set(false);
+        this.loading.set(false);
+        this.authError.set('Could not connect. Check that the backend and database are running, then try again.');
+      },
+    });
+  }
+
+  setAuthMode(mode: 'login' | 'signup'): void {
+    this.authMode = mode;
+    this.authPassword = '';
+    this.authError.set('');
+    this.authNotice.set('');
+  }
+
+  submitAuth(): void {
+    if (this.authBusy() || !this.authReady()) return;
+    this.authError.set('');
+    this.authNotice.set('');
+    if (!this.authEmail.trim() || !this.authPassword) {
+      this.authError.set('Enter your email and password.');
+      return;
+    }
+    if (this.authMode === 'signup' && Array.from(this.authPassword).length < 12) {
+      this.authError.set('Use a password with at least 12 characters.');
+      return;
+    }
+    this.authBusy.set(true);
+    const signingUp = this.authMode === 'signup';
+    const request = signingUp ? this.auth.signup(this.authEmail, this.authPassword) : this.auth.login(this.authEmail, this.authPassword);
+    request.subscribe({
+      next: () => {
+        this.authPassword = '';
+        this.authBusy.set(false);
+        if (signingUp) {
+          this.authMode = 'login';
+          this.authNotice.set('Account created. Log in with your email and password.');
+        } else {
+          this.authNotice.set('');
+          this.refresh();
+        }
+      },
+      error: (response: HttpErrorResponse) => {
+        this.authPassword = '';
+        this.authBusy.set(false);
+        this.authError.set(response.error?.message || 'Could not complete the request. Please try again.');
+      },
+    });
+  }
+
+  logout(): void {
+    if (this.authBusy() || this.saving()) return;
+    this.authBusy.set(true);
+    this.authError.set('');
+    this.auth.logout().subscribe({
+      next: () => {
+        this.clearBoard();
+        this.authBusy.set(false);
+        this.authNotice.set('You are logged out.');
+      },
+      error: () => {
+        this.authBusy.set(false);
+        if (!this.auth.user()) this.clearBoard();
+        this.authError.set('Could not finish the request. Refresh the page to check your session.');
+      },
+    });
+  }
+
+  private clearBoard(): void {
+    this.board.set(null);
+    this.comment = ''; this.source = ''; this.category = '';
+    this.attemptedPayload = ''; this.requestId = '';
+    this.error.set(''); this.success.set('');
+  }
+
+  private sessionExpired(): void {
+    this.auth.user.set(null);
+    this.clearBoard();
+    this.authNotice.set('Your session ended. Please log in again.');
+    this.checkSession();
   }
 
   refresh(): void {
+    if (!this.auth.user()) return;
     this.loading.set(true);
     this.error.set('');
     forkJoin({
@@ -67,7 +169,8 @@ class AppComponent {
         this.options.set(response.options);
         this.loading.set(false);
       },
-      error: () => {
+      error: (response: HttpErrorResponse) => {
+        if (response.status === 401) { this.sessionExpired(); return; }
         this.error.set('Could not load feedback. Check that the backend and database are running, then refresh.');
         this.loading.set(false);
       },
@@ -110,6 +213,7 @@ class AppComponent {
       },
       error: (response: HttpErrorResponse) => {
         this.saving.set(false);
+        if (response.status === 401) { this.sessionExpired(); return; }
         this.error.set(response.error?.message ||
           'Could not confirm the save. Refresh the list before retrying.');
       },
@@ -136,4 +240,4 @@ class AppComponent {
   }
 }
 
-bootstrapApplication(AppComponent, { providers: [provideHttpClient()] }).catch(console.error);
+bootstrapApplication(AppComponent, { providers: [provideHttpClient(withInterceptors([csrfInterceptor]))] }).catch(console.error);

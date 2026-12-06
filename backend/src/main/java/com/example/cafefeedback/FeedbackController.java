@@ -1,6 +1,7 @@
 package com.example.cafefeedback;
 
 import java.util.Arrays;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.List;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -31,8 +32,9 @@ public class FeedbackController {
 
     @PostMapping("/feedback")
     @ResponseStatus(HttpStatus.CREATED)
-    public FeedbackEntry save(@Valid @RequestBody FeedbackRequest request) {
-        return service.save(request);
+    public FeedbackEntry save(@Valid @RequestBody FeedbackRequest request,
+                              @AuthenticationPrincipal AccountPrincipal user) {
+        return service.save(request, user.id());
     }
 
     @GetMapping("/feedback/{id}")

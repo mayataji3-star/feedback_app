@@ -47,7 +47,7 @@ public class FeedbackService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public FeedbackEntry save(FeedbackRequest request) {
+    public FeedbackEntry save(FeedbackRequest request, long createdBy) {
         // Serialize submissions for this café so simultaneous saves cannot exceed the cap.
         long cafeId = demoCafeId(true);
         List<FeedbackEntry> previous = jdbc.query(
@@ -72,11 +72,11 @@ public class FeedbackService {
                 + window.end().toLocalDate() + " at midnight in Asia/Amman. Saved feedback is still available.");
         }
         return jdbc.queryForObject("""
-            INSERT INTO feedback (cafe_id, request_id, comment, source, category, created_at)
-            VALUES (?, ?, ?, ?, ?, ?) RETURNING *
+            INSERT INTO feedback (cafe_id, request_id, comment, source, category, created_at, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *
             """, this::mapEntry, cafeId, request.requestId(), comment, request.source().name(),
             request.category() == null ? null : request.category().name(),
-            savedAt);
+            savedAt, createdBy);
     }
 
     @Transactional(readOnly = true)
