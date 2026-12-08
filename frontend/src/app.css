@@ -1,4 +1,4 @@
-:host {
+app-root {
   display: block;
   min-height: 100vh;
   background: #f6f5f0;
@@ -57,3 +57,8 @@ footer { margin-top: 34px; font-size: 12px; }
 .auth-tabs button[aria-pressed="true"] { background: #e0eee3; }
 .account-bar { justify-content: space-between; margin-bottom: 24px; overflow-wrap: anywhere; }
 .account-bar p { min-width: 0; max-width: 100%; }
+
+.auth-switch { margin-top: 24px; }
+.auth-switch a { color: #315640; font-weight: 600; text-underline-offset: 3px; }
+.entry-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.author { color: #52675a; font-size: 12px; overflow-wrap: anywhere; max-width: 100%; }

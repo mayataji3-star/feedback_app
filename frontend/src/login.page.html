@@ -1,0 +1,20 @@
+<section class="form-panel auth-panel" aria-labelledby="login-heading">
+  <h2 id="login-heading">Log in</h2>
+  @if (auth.notice()) { <p class="notice success" role="status">{{ auth.notice() }}</p> }
+  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+  @if (auth.connectionError()) { <p class="notice error" role="alert">{{ auth.connectionError() }}</p> }
+  @if (auth.ready()) {
+    <form (ngSubmit)="submit()">
+      <fieldset [disabled]="busy()">
+        <label for="login-email">Email</label>
+        <input id="login-email" name="email" type="email" [(ngModel)]="email" autocomplete="username" maxlength="254" required>
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" [(ngModel)]="password" autocomplete="current-password" required>
+        <button type="submit" [disabled]="busy() || !email.trim() || !password">{{ busy() ? 'Logging in…' : 'Log in' }}</button>
+      </fieldset>
+    </form>
+  } @else {
+    <button type="button" (click)="retry()" [disabled]="busy()">Retry connection</button>
+  }
+  <p class="auth-switch">New here? <a routerLink="/signup">Sign up</a></p>
+</section>

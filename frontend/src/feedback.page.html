@@ -1,0 +1,85 @@
+<div class="account-bar">
+  <div>
+    <p class="cafe">{{ board()?.cafeName || 'Sample café' }}</p>
+    <p>Logged in as <strong>{{ auth.user()?.email }}</strong></p>
+  </div>
+  <button class="secondary" type="button" (click)="logout()" [disabled]="signingOut() || saving()">
+    {{ signingOut() ? 'Logging out…' : 'Log out' }}
+  </button>
+</div>
+  <div role="status" aria-live="polite">
+    @if (success()) { <p class="notice success">{{ success() }}</p> }
+    @if (loading()) { <p class="notice">Loading feedback…</p> }
+  </div>
+  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+
+  <div class="layout">
+    <section class="form-panel" aria-labelledby="add-heading">
+      <h2 id="add-heading">Add feedback</h2>
+      <form (ngSubmit)="save()">
+        <fieldset [disabled]="saving() || loading() || !board()">
+          <label for="comment">Customer comment</label>
+          <textarea id="comment" name="comment" [(ngModel)]="comment" maxlength="2000"
+                    rows="6" required placeholder="What did the customer say?"
+                    aria-describedby="character-count"></textarea>
+          <p class="hint" id="character-count">{{ comment.length }} / 2,000 characters</p>
+
+          <label for="source">Source</label>
+          <select id="source" name="source" [(ngModel)]="source" required>
+            <option value="" disabled>Choose a source</option>
+            @for (choice of options().sources; track choice.value) {
+              <option [value]="choice.value">{{ choice.label }}</option>
+            }
+          </select>
+
+          <label for="category">Category <span class="optional">(optional)</span></label>
+          <select id="category" name="category" [(ngModel)]="category">
+            <option value="">Uncategorized</option>
+            @for (choice of options().categories; track choice.value) {
+              <option [value]="choice.value">{{ choice.label }}</option>
+            }
+          </select>
+
+          @if (board(); as data) {
+            <p class="usage">{{ data.usedThisMonth }} of {{ data.monthlyLimit }} entries used this month</p>
+            <p class="hint">Free plan · Resets {{ resetDate(data.resetsAt) }} at midnight, Jordan time.</p>
+            @if (data.usedThisMonth >= data.monthlyLimit) {
+              <p class="limit">Monthly limit reached. Your saved feedback stays available.</p>
+            }
+          }
+          <button type="submit"
+                  [disabled]="!comment.trim() || !source || saving() || (board()?.usedThisMonth || 0) >= (board()?.monthlyLimit || 50)">
+            {{ saving() ? 'Saving…' : 'Save feedback' }}
+          </button>
+        </fieldset>
+      </form>
+    </section>
+
+    <section aria-labelledby="list-heading">
+      <div class="list-heading">
+        <h2 id="list-heading">Saved feedback <span class="count">{{ board()?.entries?.length || 0 }}</span></h2>
+        <button class="secondary" type="button" (click)="refresh()" [disabled]="loading() || saving()">Refresh</button>
+      </div>
+      @if (board(); as data) {
+        @if (data.entries.length === 0 && !loading()) {
+          <div class="empty">
+            <h3>Your first comment starts here</h3>
+            <p>Add feedback using the form. Saved comments will appear here, newest first.</p>
+          </div>
+        }
+        @for (entry of data.entries; track entry.id) {
+          <article>
+            <div class="entry-meta">
+              <span>{{ label(options().sources, entry.source) }}</span>
+              <time [attr.datetime]="entry.createdAt">{{ date(entry.createdAt) }}</time>
+            </div>
+            <p class="comment" dir="auto">{{ entry.comment }}</p>
+            <div class="entry-footer">
+              <span class="category">{{ label(options().categories, entry.category) }}</span>
+              <p class="author">Added by {{ entry.authorEmail || 'Unknown (older feedback)' }}</p>
+            </div>
+          </article>
+        }
+      }
+    </section>
+  </div>

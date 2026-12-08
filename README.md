@@ -91,13 +91,36 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 - Reject entry 51 with HTTP 409 while keeping existing entries readable.
 - Prevent unchanged retries from creating duplicate entries.
 
+## Pages and navigation
+
+| Path | Page | Access |
+| --- | --- | --- |
+| /login | Log in | Signed-out users |
+| /signup | Create an account | Signed-out users |
+| /feedback | Feedback form and saved list | Signed-in users |
+
+The root address redirects to /feedback. Its Angular authGuard verifies the session with /api/auth/me before the feedback component is displayed and returns a login redirect when no user is signed in. Signed-in users visiting /login or /signup return to /feedback. If the backend cannot be reached, the login/signup page provides a retry action.
+
+The feedback page shows the signed-in email and a logout button. Each entry's Added by label comes from the author's email returned by the API. Accounts currently have no separate display-name field. Legacy feedback without created_by is labelled Unknown (older feedback). If a feedback request receives 401 while the page is open, the session-expiry interceptor clears the client user state and redirects to login.
+
+The route guard controls page navigation; the backend independently enforces session authentication and CSRF protection.
+
 ## Accounts and sessions
 
 Choose **Sign up**, enter an email and a password of at least 12 characters, then log in. Email matching ignores letter case. Passwords are stored as BCrypt hashes; passwords longer than 72 UTF-8 bytes are rejected.
 
 Spring Security authenticates requests with an HttpOnly JSESSIONID session cookie. The browser sends it automatically to the same address as the frontend. Sessions expire after 30 minutes of inactivity. Log out invalidates the session and deletes its cookie. Current-user responses contain only the account ID, email and creation date.
 
-Angular gets a CSRF token from GET /api/auth/csrf and sends it in the returned header on POST requests, including signup, login and logout. It obtains a fresh token after login and logout. Keep CSRF protection enabled when using session cookies.
+Angular calls GET /api/auth/csrf to obtain the XSRF-TOKEN cookie. This endpoint returns 204; the token is delivered in Set-Cookie rather than JSON. Angular's built-in HttpClient XSRF interceptor automatically reads that cookie and adds X-XSRF-TOKEN to state-changing relative API requests. Spring Security checks that the cookie and header match. The frontend obtains a fresh cookie after login and logout.
+
+| Cookie | Purpose | JavaScript can read it? |
+| --- | --- | --- |
+| JSESSIONID | Identifies the server-side login session | No: HttpOnly |
+| XSRF-TOKEN | Supplies the value HttpClient puts in X-XSRF-TOKEN | Yes, so Angular can read it |
+
+A CSRF cookie does not log anyone in. Feedback listing, individual feedback lookup and saving require an authenticated session. Anonymous feedback requests return 401, including POSTs without a token. Logged-in writes with a missing or mismatched CSRF cookie/header return 403. New feedback takes created_by from the server-side session principal; request JSON cannot choose its author. The health check remains public.
+
+The frontend uses relative /api URLs so the browser and Angular work through the same address in both development and Docker. See [Angular XSRF protection](https://angular.dev/best-practices/security#httpclient-xsrfcsrf-security) and [Spring Security SPA CSRF configuration](https://docs.spring.io/spring-security/reference/6.5/servlet/exploits/csrf.html#csrf-integration-javascript-spa).
 
 For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development uses false. Sessions are stored in the backend's memory, so restarting it logs users out.
 
@@ -109,7 +132,7 @@ For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development us
 | POST | /api/auth/login | Log in using form-encoded email/password; return account details or a generic 401 |
 | POST | /api/auth/logout | Invalidate the session and return 204 |
 | GET | /api/auth/me | Return the current account, or 401 if not logged in |
-| GET | /api/auth/csrf | Obtain the CSRF token and header name |
+| GET | /api/auth/csrf | Set the XSRF-TOKEN cookie and return 204 |
 | GET | /api/feedback | List feedback and monthly usage |
 | GET | /api/feedback/{id} | Fetch one entry; return 404 when missing |
 | POST | /api/feedback | Save feedback |

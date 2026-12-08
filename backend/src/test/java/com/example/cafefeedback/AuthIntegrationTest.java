@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.util.List;
 import java.util.UUID;
+import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,27 +22,32 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     @Autowired PasswordEncoder passwords;
     @Autowired UserAccountService accounts;
     static final String PASSWORD = "Example password 123!";
-    record Token(MockHttpSession session, String header, String value) {}
+    record Token(MockHttpSession session, Cookie cookie) {
+        String header() { return "X-XSRF-TOKEN"; }
+        String value() { return cookie.getValue(); }
+    }
 
     @BeforeEach void clearDatabase() {
         jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM users");
     }
     Token token(MockHttpSession session) throws Exception {
-        var request = get("/api/auth/csrf");
-        if (session != null) request.session(session);
-        MvcResult result = mvc.perform(request).andExpect(status().isOk()).andReturn();
-        var body = json.readTree(result.getResponse().getContentAsString());
-        return new Token((MockHttpSession) result.getRequest().getSession(false), body.get("headerName").asText(), body.get("token").asText());
+        MockHttpSession current = session == null ? new MockHttpSession() : session;
+        MvcResult result = mvc.perform(get("/api/auth/csrf").session(current))
+            .andExpect(status().isNoContent()).andReturn();
+        Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.isHttpOnly()).isFalse();
+        return new Token(current, cookie);
     }
     ResultActions signup(String email, String password) throws Exception {
         Token csrf = token(null);
         String body = json.writeValueAsString(java.util.Map.of("email", email, "password", password));
-        return mvc.perform(post("/api/auth/signup").session(csrf.session()).header(csrf.header(), csrf.value())
+        return mvc.perform(post("/api/auth/signup").session(csrf.session()).cookie(csrf.cookie()).header(csrf.header(), csrf.value())
             .contentType(MediaType.APPLICATION_JSON).content(body));
     }
     ResultActions login(Token csrf, String email, String password) throws Exception {
-        return mvc.perform(post("/api/auth/login").session(csrf.session()).header(csrf.header(), csrf.value())
+        return mvc.perform(post("/api/auth/login").session(csrf.session()).cookie(csrf.cookie()).header(csrf.header(), csrf.value())
             .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("email", email).param("password", password));
     }
     MockHttpSession authenticated() throws Exception {
@@ -101,10 +107,16 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     @Test void anonymousUsersCannotReadOrWriteFeedback() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/feedback")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/feedback/1")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON).content(feedback()))
+            .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/options")).andExpect(status().isUnauthorized());
         Token csrf = token(null);
-        mvc.perform(post("/api/feedback").session(csrf.session()).header(csrf.header(), csrf.value())
+        mvc.perform(post("/api/feedback").session(csrf.session()).cookie(csrf.cookie()).header(csrf.header(), csrf.value())
             .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isUnauthorized());
+        for (var request : List.of(put("/api/feedback/1"), delete("/api/feedback/1"))) {
+            mvc.perform(request).andExpect(status().isUnauthorized());
+        }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback", Long.class)).isZero();
     }
 
@@ -126,22 +138,29 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
         Token before = token(null);
         MockHttpSession session = (MockHttpSession) login(before, "maya@x.com", PASSWORD)
             .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
-        mvc.perform(post("/api/feedback").session(session).header(before.header(), before.value())
-            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isForbidden());
         Token after = token(session);
-        mvc.perform(post("/api/feedback").session(session).header(after.header(), after.value())
-            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isCreated());
+        assertThat(after.value()).isNotEqualTo(before.value());
+        mvc.perform(post("/api/feedback").session(session).cookie(after.cookie()).header(before.header(), before.value())
+            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/feedback").session(session).cookie(after.cookie()).header(after.header(), after.value())
+            .param("created_by", "999").param("createdBy", "999")
+            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.authorEmail").value(account.email()));
         assertThat(jdbc.queryForObject("SELECT created_by FROM feedback", Long.class)).isEqualTo(account.id());
-        String forged = feedback().replace("{", "{\"createdBy\":999,");
-        mvc.perform(post("/api/feedback").session(session).header(after.header(), after.value())
-            .contentType(MediaType.APPLICATION_JSON).content(forged)).andExpect(status().isBadRequest());
+        for (String field : List.of("createdBy", "created_by", "userId")) {
+            String forged = feedback().replace("{", "{\"" + field + "\":999,");
+            mvc.perform(post("/api/feedback").session(session).cookie(after.cookie()).header(after.header(), after.value())
+                .contentType(MediaType.APPLICATION_JSON).content(forged)).andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback", Long.class)).isEqualTo(1);
     }
 
     @Test void logoutInvalidatesSessionAndFreshTokenAllowsAnotherLogin() throws Exception {
         MockHttpSession session = authenticated();
         Token before = token(session);
-        mvc.perform(post("/api/auth/logout").session(session).header(before.header(), before.value()))
-            .andExpect(status().isNoContent()).andExpect(cookie().maxAge("JSESSIONID", 0));
+        mvc.perform(post("/api/auth/logout").session(session).cookie(before.cookie()).header(before.header(), before.value()))
+            .andExpect(status().isNoContent()).andExpect(cookie().maxAge("JSESSIONID", 0))
+            .andExpect(cookie().maxAge("XSRF-TOKEN", 0));
         assertThat(session.isInvalid()).isTrue();
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         login(token(null), "maya@x.com", PASSWORD).andExpect(status().isOk());
@@ -156,9 +175,30 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     @Test void malformedAndMissingSignupFieldsAreRejected() throws Exception {
         for (String body : List.of("{}", "{\"email\":\"bad\",\"password\":\"Example password 123!\"}", "not json")) {
             Token csrf = token(null);
-            mvc.perform(post("/api/auth/signup").session(csrf.session()).header(csrf.header(), csrf.value())
+            mvc.perform(post("/api/auth/signup").session(csrf.session()).cookie(csrf.cookie()).header(csrf.header(), csrf.value())
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
+    }
+
+    @Test void healthRemainsPublic() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test void csrfCookieAndHeaderDoNotAuthenticateAnAnonymousUser() throws Exception {
+        Token csrf = token(null);
+        mvc.perform(post("/api/feedback").cookie(csrf.cookie()).header(csrf.header(), csrf.value())
+            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isUnauthorized());
+    }
+
+    @Test void authenticatedSaveRejectsCookieWithoutHeaderAndHeaderWithoutCookie() throws Exception {
+        MockHttpSession session = authenticated();
+        Token csrf = token(session);
+        mvc.perform(post("/api/feedback").session(session).cookie(csrf.cookie())
+            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/feedback").session(session).header(csrf.header(), csrf.value())
+            .contentType(MediaType.APPLICATION_JSON).content(feedback())).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback", Long.class)).isZero();
     }
 }

@@ -1,36 +1,35 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
 export interface CurrentUser { id: number; email: string; createdAt: string; }
-interface CsrfDetails { token: string; headerName: string; }
-
-@Injectable({ providedIn: 'root' })
-class CsrfState { value: CsrfDetails | null = null; }
-
-export const csrfInterceptor: HttpInterceptorFn = (request, next) => {
-  const csrf = inject(CsrfState).value;
-  if (csrf && request.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-    return next(request.clone({ setHeaders: { [csrf.headerName]: csrf.token } }));
-  }
-  return next(request);
-};
-
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
-  private readonly csrf = inject(CsrfState);
   readonly user = signal<CurrentUser | null>(null);
+  readonly ready = signal(false);
+  readonly connectionError = signal('');
+  readonly notice = signal('');
+  readonly suggestedEmail = signal('');
 
   private refreshCsrf() {
-    return this.http.get<CsrfDetails>('/api/auth/csrf').pipe(tap(value => this.csrf.value = value));
+    // The response sets XSRF-TOKEN. Angular's built-in interceptor reads it.
+    return this.http.get<void>('/api/auth/csrf');
   }
 
   initialize() {
+    this.ready.set(false);
+    this.connectionError.set('');
     return this.refreshCsrf().pipe(
       switchMap(() => this.http.get<CurrentUser>('/api/auth/me')),
       catchError((error: HttpErrorResponse) => error.status === 401 ? of(null) : throwError(() => error)),
-      tap(user => this.user.set(user)),
+      tap({
+        next: user => { this.user.set(user); this.ready.set(true); },
+        error: () => {
+          this.user.set(null);
+          this.connectionError.set('Could not connect. Check that the backend and database are running, then try again.');
+        },
+      }),
     );
   }
 
@@ -48,7 +47,7 @@ export class AuthService {
 
   logout() {
     return this.http.post<void>('/api/auth/logout', {}).pipe(
-      tap(() => { this.user.set(null); this.csrf.value = null; }),
+      tap(() => this.user.set(null)),
       switchMap(() => this.refreshCsrf()),
     );
   }

@@ -38,7 +38,8 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
             .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
             .defaultRequest(get("/")
                 .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal))
-                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "feedback-test-token"))
+                .header("X-XSRF-TOKEN", "feedback-test-token"))
             .build();
     }
     FeedbackRequest request(String comment) {
@@ -236,5 +237,32 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         }
+    }
+
+    @Test
+    void feedbackResponsesIncludeTheOriginalAuthorsEmail() throws Exception {
+        UserAccount author = accounts.create("author2@x.com", "Example password 123!");
+        FeedbackEntry saved = service.save(request("By another signed-in user"), author.id());
+        assertThat(saved.authorEmail()).isEqualTo("author2@x.com");
+        assertThat(service.get(saved.id()).authorEmail()).isEqualTo("author2@x.com");
+        mvc.perform(get("/api/feedback")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.entries[0].authorEmail").value("author2@x.com"))
+            .andExpect(jsonPath("$.entries[0].passwordHash").doesNotExist());
+        mvc.perform(get("/api/feedback/" + saved.id())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.authorEmail").value("author2@x.com"));
+        FeedbackRequest retry = request("Safe author on retry");
+        FeedbackEntry first = service.save(retry, author.id());
+        assertThat(service.save(retry, author.id()).authorEmail()).isEqualTo(first.authorEmail());
+    }
+
+    @Test
+    void legacyFeedbackRemainsVisibleWithoutInventingAnAuthor() throws Exception {
+        seed(1, OffsetDateTime.parse("2026-11-10T12:00:00Z"));
+        FeedbackEntry legacy = service.board().entries().getFirst();
+        assertThat(legacy.authorEmail()).isNull();
+        assertThat(service.get(legacy.id()).authorEmail()).isNull();
+        mvc.perform(get("/api/feedback")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.entries.length()").value(1))
+            .andExpect(jsonPath("$.entries[0].authorEmail").isEmpty());
     }
 }

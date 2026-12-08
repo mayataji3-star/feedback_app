@@ -40,7 +40,7 @@ class FeedbackServiceTest {
         when(jdbc.queryForList("SELECT id FROM cafes WHERE is_demo = TRUE FOR UPDATE", Long.class))
             .thenReturn(List.of(1L));
         FeedbackEntry saved = new FeedbackEntry(2, "Hello", FeedbackSource.OTHER, null,
-            OffsetDateTime.parse("2026-11-29T10:00:00Z"));
+            OffsetDateTime.parse("2026-11-29T10:00:00Z"), "fixture@x.com");
         when(jdbc.query(contains("request_id"),
             org.mockito.ArgumentMatchers.<RowMapper<FeedbackEntry>>any(), eq(1L), eq(requestId)))
             .thenReturn(List.of(saved));

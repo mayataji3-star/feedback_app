@@ -39,7 +39,8 @@ public class FeedbackService {
         String cafeName = jdbc.queryForObject("SELECT name FROM cafes WHERE id = ?", String.class, cafeId);
         MonthlyWindow window = MonthlyWindow.at(clock);
         List<FeedbackEntry> entries = jdbc.query(
-            "SELECT * FROM feedback WHERE cafe_id = ? ORDER BY created_at DESC, id DESC",
+            "SELECT f.*, u.email AS author_email FROM feedback f LEFT JOIN users u ON u.id = f.created_by "
+            + "WHERE f.cafe_id = ? ORDER BY f.created_at DESC, f.id DESC",
             this::mapEntry, cafeId
         );
         return new Board(cafeName, entries, used(cafeId, window), MONTHLY_LIMIT,
@@ -51,7 +52,8 @@ public class FeedbackService {
         // Serialize submissions for this café so simultaneous saves cannot exceed the cap.
         long cafeId = demoCafeId(true);
         List<FeedbackEntry> previous = jdbc.query(
-            "SELECT * FROM feedback WHERE cafe_id = ? AND request_id = ?",
+            "SELECT f.*, u.email AS author_email FROM feedback f LEFT JOIN users u ON u.id = f.created_by "
+            + "WHERE f.cafe_id = ? AND f.request_id = ?",
             this::mapEntry, cafeId, request.requestId()
         );
         String comment = request.comment().strip();
@@ -72,8 +74,11 @@ public class FeedbackService {
                 + window.end().toLocalDate() + " at midnight in Asia/Amman. Saved feedback is still available.");
         }
         return jdbc.queryForObject("""
-            INSERT INTO feedback (cafe_id, request_id, comment, source, category, created_at, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *
+            WITH saved AS (
+                INSERT INTO feedback (cafe_id, request_id, comment, source, category, created_at, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *
+            )
+            SELECT saved.*, u.email AS author_email FROM saved LEFT JOIN users u ON u.id = saved.created_by
             """, this::mapEntry, cafeId, request.requestId(), comment, request.source().name(),
             request.category() == null ? null : request.category().name(),
             savedAt, createdBy);
@@ -83,7 +88,8 @@ public class FeedbackService {
     public FeedbackEntry get(long id) {
         long cafeId = demoCafeId(false);
         List<FeedbackEntry> entries = jdbc.query(
-            "SELECT * FROM feedback WHERE cafe_id = ? AND id = ?", this::mapEntry, cafeId, id);
+            "SELECT f.*, u.email AS author_email FROM feedback f LEFT JOIN users u ON u.id = f.created_by "
+            + "WHERE f.cafe_id = ? AND f.id = ?", this::mapEntry, cafeId, id);
         if (entries.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback was not found.");
         }
@@ -116,6 +122,6 @@ public class FeedbackService {
         return new FeedbackEntry(row.getLong("id"), row.getString("comment"),
             FeedbackSource.valueOf(row.getString("source")),
             category == null ? null : FeedbackCategory.valueOf(category),
-            row.getObject("created_at", OffsetDateTime.class));
+            row.getObject("created_at", OffsetDateTime.class), row.getString("author_email"));
     }
 }

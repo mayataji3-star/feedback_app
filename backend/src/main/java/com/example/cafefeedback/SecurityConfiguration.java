@@ -4,6 +4,9 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,10 +31,15 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json) throws Exception {
-        // Default CSRF protection stores the token in the session. /api/auth/csrf
-        // returns the masked token for the same-origin Angular client to send as a header.
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) throws Exception {
+        CookieCsrfTokenRepository csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfCookies.setCookieCustomizer(cookie -> cookie.path("/").sameSite("Lax").secure(secureCookies));
         http
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfCookies)
+                .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+            .addFilterBefore(new FeedbackAuthenticationFilter(json), CsrfFilter.class)
             .authorizeHttpRequests(access -> access
                 .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()

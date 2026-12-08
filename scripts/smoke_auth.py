@@ -49,13 +49,16 @@ else:
 request('/api/auth/me', expected=401)
 email = f'smoke-{uuid.uuid4().hex}@example.com'
 password = secrets.token_urlsafe(20)
-csrf = request('/api/auth/csrf')
+request('/api/auth/csrf', expected=204)
+csrf = {'headerName': 'X-XSRF-TOKEN', 'token': next(cookie.value for cookie in cookies if cookie.name == 'XSRF-TOKEN')}
 account = request('/api/auth/signup', 'POST', {'email': email, 'password': password}, csrf, expected=201)
 request('/api/auth/login', 'POST', {'email': email.upper(), 'password': password}, csrf, form=True)
 assert request('/api/auth/me')['id'] == account['id']
-csrf = request('/api/auth/csrf')
-request('/api/feedback', 'POST', {'comment': 'Authenticated CI smoke test', 'source': 'OTHER', 'requestId': str(uuid.uuid4())}, csrf, expected=201)
-assert any(row['comment'] == 'Authenticated CI smoke test' for row in request('/api/feedback')['entries'])
+request('/api/auth/csrf', expected=204)
+csrf = {'headerName': 'X-XSRF-TOKEN', 'token': next(cookie.value for cookie in cookies if cookie.name == 'XSRF-TOKEN')}
+saved = request('/api/feedback', 'POST', {'comment': 'Authenticated CI smoke test', 'source': 'OTHER', 'requestId': str(uuid.uuid4())}, csrf, expected=201)
+assert saved['authorEmail'] == account['email']
+assert any(row['id'] == saved['id'] and row['authorEmail'] == account['email'] for row in request('/api/feedback')['entries'])
 old_cookie = '; '.join(f'{cookie.name}={cookie.value}' for cookie in cookies)
 request('/api/auth/logout', 'POST', {}, csrf, expected=204)
 request('/api/auth/me', expected=401)

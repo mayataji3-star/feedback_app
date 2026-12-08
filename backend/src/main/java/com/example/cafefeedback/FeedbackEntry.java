@@ -7,5 +7,6 @@ public record FeedbackEntry(
     String comment,
     FeedbackSource source,
     FeedbackCategory category,
-    OffsetDateTime createdAt
+    OffsetDateTime createdAt,
+    String authorEmail
 ) {}

@@ -1,0 +1,20 @@
+<section class="form-panel auth-panel" aria-labelledby="signup-heading">
+  <h2 id="signup-heading">Create your account</h2>
+  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+  @if (auth.connectionError()) { <p class="notice error" role="alert">{{ auth.connectionError() }}</p> }
+  @if (auth.ready()) {
+    <form (ngSubmit)="submit()">
+      <fieldset [disabled]="busy()">
+        <label for="signup-email">Email</label>
+        <input id="signup-email" name="email" type="email" [(ngModel)]="email" autocomplete="username" maxlength="254" required>
+        <label for="signup-password">Password</label>
+        <input id="signup-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-hint">
+        <p class="hint" id="signup-password-hint">Use at least 12 characters.</p>
+        <button type="submit" [disabled]="busy() || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
+      </fieldset>
+    </form>
+  } @else {
+    <button type="button" (click)="retry()" [disabled]="busy()">Retry connection</button>
+  }
+  <p class="auth-switch">Already registered? <a routerLink="/login">Log in</a></p>
+</section>

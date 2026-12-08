@@ -24,10 +24,10 @@ public class AuthController {
     ) {
         @Override public String toString() { return "SignupRequest[credentials redacted]"; }
     }
-    public record CsrfDetails(String token, String headerName) {}
 
     @GetMapping("/csrf")
-    public CsrfDetails csrf(CsrfToken token) { return new CsrfDetails(token.getToken(), token.getHeaderName()); }
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void csrf(CsrfToken token) { token.getToken(); }
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)

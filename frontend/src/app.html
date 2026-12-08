@@ -1,123 +1,12 @@
 <main>
   <header>
     <div>
-      <p class="cafe">{{ board()?.cafeName || 'Café workspace' }}</p>
-      <h1>Feedback board</h1>
+      <p class="cafe">Customer feedback</p>
+      <h1>Café Feedback Board</h1>
       <p class="intro">Keep customer comments in one place.</p>
     </div>
     <a class="health" href="/api/health" target="_blank" rel="noopener">Check connection ↗</a>
   </header>
-
-  @if (auth.user(); as user) {
-    <div class="account-bar">
-      <p>Logged in as <strong>{{ user.email }}</strong></p>
-      <button class="secondary" type="button" (click)="logout()" [disabled]="authBusy() || saving()">Log out</button>
-    </div>
-  }
-  @if (authLoading()) { <p class="notice" role="status">Checking your session…</p> }
-  @if (authError()) { <p class="notice error" role="alert">{{ authError() }}</p> }
-  @if (authNotice()) { <p class="notice success" role="status">{{ authNotice() }}</p> }
-  @if (!authLoading() && !auth.user()) {
-    <section class="form-panel auth-panel" aria-labelledby="auth-heading">
-      <h2 id="auth-heading">{{ authMode === 'signup' ? 'Create your account' : 'Log in' }}</h2>
-      @if (authReady()) {
-        <div class="auth-tabs" aria-label="Account action">
-          <button type="button" class="secondary" [attr.aria-pressed]="authMode === 'login'" (click)="setAuthMode('login')" [disabled]="authBusy()">Log in</button>
-          <button type="button" class="secondary" [attr.aria-pressed]="authMode === 'signup'" (click)="setAuthMode('signup')" [disabled]="authBusy()">Sign up</button>
-        </div>
-        <form (ngSubmit)="submitAuth()">
-          <fieldset [disabled]="authBusy()">
-            <label for="auth-email">Email</label>
-            <input id="auth-email" name="authEmail" type="email" [(ngModel)]="authEmail" autocomplete="username" maxlength="254" required>
-            <label for="auth-password">Password</label>
-            <input id="auth-password" name="authPassword" type="password" [(ngModel)]="authPassword"
-              [attr.autocomplete]="authMode === 'signup' ? 'new-password' : 'current-password'"
-              [attr.minlength]="authMode === 'signup' ? 12 : null" required aria-describedby="password-hint">
-            <p class="hint" id="password-hint">{{ authMode === 'signup' ? 'Use at least 12 characters.' : 'Enter the password for your account.' }}</p>
-            <button type="submit" [disabled]="authBusy() || !authEmail.trim() || !authPassword">
-              {{ authBusy() ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Log in' }}
-            </button>
-          </fieldset>
-        </form>
-      } @else {
-        <button type="button" (click)="checkSession()">Retry connection</button>
-      }
-    </section>
-  }
-  @if (auth.user()) {
-  <div role="status" aria-live="polite">
-    @if (success()) { <p class="notice success">{{ success() }}</p> }
-    @if (loading()) { <p class="notice">Loading feedback…</p> }
-  </div>
-  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
-
-  <div class="layout">
-    <section class="form-panel" aria-labelledby="add-heading">
-      <h2 id="add-heading">Add feedback</h2>
-      <form (ngSubmit)="save()">
-        <fieldset [disabled]="saving() || loading() || !board()">
-          <label for="comment">Customer comment</label>
-          <textarea id="comment" name="comment" [(ngModel)]="comment" maxlength="2000"
-                    rows="6" required placeholder="What did the customer say?"
-                    aria-describedby="character-count"></textarea>
-          <p class="hint" id="character-count">{{ comment.length }} / 2,000 characters</p>
-
-          <label for="source">Source</label>
-          <select id="source" name="source" [(ngModel)]="source" required>
-            <option value="" disabled>Choose a source</option>
-            @for (choice of options().sources; track choice.value) {
-              <option [value]="choice.value">{{ choice.label }}</option>
-            }
-          </select>
-
-          <label for="category">Category <span class="optional">(optional)</span></label>
-          <select id="category" name="category" [(ngModel)]="category">
-            <option value="">Uncategorized</option>
-            @for (choice of options().categories; track choice.value) {
-              <option [value]="choice.value">{{ choice.label }}</option>
-            }
-          </select>
-
-          @if (board(); as data) {
-            <p class="usage">{{ data.usedThisMonth }} of {{ data.monthlyLimit }} entries used this month</p>
-            <p class="hint">Free plan · Resets {{ resetDate(data.resetsAt) }} at midnight, Jordan time.</p>
-            @if (data.usedThisMonth >= data.monthlyLimit) {
-              <p class="limit">Monthly limit reached. Your saved feedback stays available.</p>
-            }
-          }
-          <button type="submit"
-                  [disabled]="!comment.trim() || !source || saving() || (board()?.usedThisMonth || 0) >= (board()?.monthlyLimit || 50)">
-            {{ saving() ? 'Saving…' : 'Save feedback' }}
-          </button>
-        </fieldset>
-      </form>
-    </section>
-
-    <section aria-labelledby="list-heading">
-      <div class="list-heading">
-        <h2 id="list-heading">Saved feedback <span class="count">{{ board()?.entries?.length || 0 }}</span></h2>
-        <button class="secondary" type="button" (click)="refresh()" [disabled]="loading() || saving()">Refresh</button>
-      </div>
-      @if (board(); as data) {
-        @if (data.entries.length === 0 && !loading()) {
-          <div class="empty">
-            <h3>Your first comment starts here</h3>
-            <p>Add feedback using the form. Saved comments will appear here, newest first.</p>
-          </div>
-        }
-        @for (entry of data.entries; track entry.id) {
-          <article>
-            <div class="entry-meta">
-              <span>{{ label(options().sources, entry.source) }}</span>
-              <time [attr.datetime]="entry.createdAt">{{ date(entry.createdAt) }}</time>
-            </div>
-            <p class="comment" dir="auto">{{ entry.comment }}</p>
-            <span class="category">{{ label(options().categories, entry.category) }}</span>
-          </article>
-        }
-      }
-    </section>
-  </div>
-  }
+  <router-outlet />
   <footer>Sample café · Dates and monthly limits use Asia/Amman.</footer>
 </main>

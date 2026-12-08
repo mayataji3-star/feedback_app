@@ -12,7 +12,10 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.json",
-            "outputPath": "dist/cafe-feedback"
+            "outputPath": "dist/cafe-feedback",
+            "styles": [
+              "src/app.css"
+            ]
           }
         },
         "serve": {

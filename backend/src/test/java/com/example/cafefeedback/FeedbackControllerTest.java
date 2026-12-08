@@ -34,7 +34,7 @@ class FeedbackControllerTest {
     @Test
     void acceptsAllowedValuesAndAnOptionalCategory() throws Exception {
         when(service.save(any(), anyLong())).thenReturn(new FeedbackEntry(1, "Friendly staff",
-            FeedbackSource.IN_PERSON, null, OffsetDateTime.parse("2026-11-29T10:00:00Z")));
+            FeedbackSource.IN_PERSON, null, OffsetDateTime.parse("2026-11-29T10:00:00Z"), "fixture@x.com"));
         mvc.perform(postFeedback().contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"comment":"Friendly staff","source":"IN_PERSON","category":null,"requestId":"%s"}
