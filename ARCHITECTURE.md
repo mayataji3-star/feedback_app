@@ -39,3 +39,29 @@ Logout is POST-only, invalidates the session, clears authentication and expires 
 Angular Router renders LoginPage, SignupPage and FeedbackPage inside the root RouterOutlet. The feedback route uses a functional CanActivateFn guard that waits for AuthService.initialize, which refreshes the CSRF cookie and checks the session with /api/auth/me. A missing session returns a UrlTree pointing to /login. Public auth pages use a guest guard to redirect an already signed-in user to feedback. A feedback/options 401 also triggers the session-expiry interceptor, so expiry after initial navigation returns to login.
 
 The API joins feedback.created_by to users.id with a LEFT JOIN and selects only the author's email as authorEmail. The join preserves old comments with no author and does not return password hashes. New feedback, list responses, individual lookup and idempotent retries all include the authorEmail field. Angular renders the email with text interpolation and shows Unknown (older feedback) when it is null. This uses the existing V3 schema; no additional migration or account-name field is introduced.
+
+## Login and saving feedback
+
+```mermaid
+sequenceDiagram
+    participant A as Angular browser
+    participant S as Spring Security and API
+    participant D as PostgreSQL
+    A->>S: GET /api/auth/csrf
+    S-->>A: XSRF-TOKEN cookie
+    A->>S: POST /api/auth/login with email, password and CSRF header
+    S->>D: Load account and BCrypt password hash
+    D-->>S: Account and hash
+    Note over S: Verify password and create authenticated session
+    S-->>A: Account details and HttpOnly JSESSIONID cookie
+    A->>S: GET /api/auth/csrf to refresh CSRF cookie
+    S-->>A: Fresh XSRF-TOKEN cookie
+    A->>S: POST /api/feedback with session cookie and CSRF header
+    Note over S: Check session, CSRF and input; take author ID from session
+    S->>D: Insert feedback with created_by
+    D-->>S: Saved feedback and author email
+    S-->>A: 201 Created with saved entry
+```
+
+Angular sends the session cookie automatically. Its HttpClient reads the CSRF cookie and sends the token in the X-XSRF-TOKEN header for state-changing relative requests. The backend returns 401 for anonymous feedback requests and 403 for authenticated writes with an invalid CSRF token. The browser cannot choose the feedback author.
+
