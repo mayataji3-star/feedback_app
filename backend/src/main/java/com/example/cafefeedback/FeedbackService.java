@@ -18,10 +18,12 @@ public class FeedbackService {
     public static final int MONTHLY_LIMIT = 50;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final MembershipService memberships;
 
-    public FeedbackService(JdbcTemplate jdbc, Clock clock) {
+    public FeedbackService(JdbcTemplate jdbc, Clock clock, MembershipService memberships) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.memberships = memberships;
     }
 
     public record Board(
@@ -34,8 +36,8 @@ public class FeedbackService {
     ) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Board board() {
-        long cafeId = demoCafeId(false);
+    public Board board(long userId) {
+        long cafeId = cafeId(userId, false);
         String cafeName = jdbc.queryForObject("SELECT name FROM cafes WHERE id = ?", String.class, cafeId);
         MonthlyWindow window = MonthlyWindow.at(clock);
         List<FeedbackEntry> entries = jdbc.query(
@@ -50,7 +52,7 @@ public class FeedbackService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public FeedbackEntry save(FeedbackRequest request, long createdBy) {
         // Serialize submissions for this café so simultaneous saves cannot exceed the cap.
-        long cafeId = demoCafeId(true);
+        long cafeId = cafeId(createdBy, true);
         List<FeedbackEntry> previous = jdbc.query(
             "SELECT f.*, u.email AS author_email FROM feedback f LEFT JOIN users u ON u.id = f.created_by "
             + "WHERE f.cafe_id = ? AND f.request_id = ?",
@@ -85,8 +87,8 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public FeedbackEntry get(long id) {
-        long cafeId = demoCafeId(false);
+    public FeedbackEntry get(long id, long userId) {
+        long cafeId = cafeId(userId, false);
         List<FeedbackEntry> entries = jdbc.query(
             "SELECT f.*, u.email AS author_email FROM feedback f LEFT JOIN users u ON u.id = f.created_by "
             + "WHERE f.cafe_id = ? AND f.id = ?", this::mapEntry, cafeId, id);
@@ -96,17 +98,10 @@ public class FeedbackService {
         return entries.getFirst();
     }
 
-    private long demoCafeId(boolean lock) {
-        String sql = "SELECT id FROM cafes WHERE is_demo = TRUE";
-        if (lock) {
-            sql += " FOR UPDATE";
-        }
-        List<Long> ids = jdbc.queryForList(sql, Long.class);
-        if (ids.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "The sample café is unavailable. Check the backend migration logs.");
-        }
-        return ids.getFirst();
+    private long cafeId(long userId, boolean lock) {
+        long cafeId = memberships.require(userId).cafeId();
+        if (lock) jdbc.queryForObject("SELECT id FROM cafes WHERE id = ? FOR UPDATE", Long.class, cafeId);
+        return cafeId;
     }
 
     private long used(long cafeId, MonthlyWindow window) {

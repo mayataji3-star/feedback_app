@@ -81,13 +81,13 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 
 ## Features
 
-- Add and list feedback for one sample café.
+- Add and list feedback within the signed-in user's café.
 - Reject blank comments and comments over 2,000 characters.
 - Require a source from a fixed backend-defined list.
 - Allow an optional category from a fixed list.
 - Display saved feedback newest first.
 - Keep saved feedback after refreshing or restarting.
-- Allow 50 new entries per calendar month in Asia/Amman.
+- Allow 50 new entries per café per calendar month in Asia/Amman.
 - Reject entry 51 with HTTP 409 while keeping existing entries readable.
 - Prevent unchanged retries from creating duplicate entries.
 
@@ -105,9 +105,17 @@ The feedback page shows the signed-in email and a logout button. Each entry's Ad
 
 The route guard controls page navigation; the backend independently enforces session authentication and CSRF protection.
 
+## Café creation and existing data
+
+Sign-up requires a café name. Each new account gets its own café and exactly one OWNER membership. Duplicate café names are allowed: the database ID identifies the café. The backend takes the café from the current membership on each feedback/options request. Feedback IDs outside that café return 404; monthly usage is counted separately for each café.
+
+Flyway V4 is active in backend/src/main/resources/db/migration. It keeps the old shared café's ID and feedback and renames it Existing Cafe. The oldest existing account becomes its owner and the remaining existing accounts become members. Existing password hashes and feedback author links remain unchanged. If there are no existing users, historical anonymous feedback is retained without assigning an invented owner.
+
+Memberships enforce one café per user and at most one owner per café. Signup creates the owner membership in the same transaction as the account. A missing or removed membership blocks feedback and options with 403 even if the login session remains valid. Anonymous requests still return 401.
+
 ## Accounts and sessions
 
-Choose **Sign up**, enter an email and a password of at least 12 characters, then log in. Email matching ignores letter case. Passwords are stored as BCrypt hashes; passwords longer than 72 UTF-8 bytes are rejected.
+Choose **Sign up**, enter a café name (1–120 characters), an email and a password of at least 12 characters, then log in. Signup creates the user, café and OWNER membership in one transaction. A failure rolls back all three. Email matching ignores letter case. Passwords are stored as BCrypt hashes; passwords longer than 72 UTF-8 bytes are rejected.
 
 Spring Security authenticates requests with an HttpOnly JSESSIONID session cookie. The browser sends it automatically to the same address as the frontend. Sessions expire after 30 minutes of inactivity. Log out invalidates the session and deletes its cookie. Current-user responses contain only the account ID, email and creation date.
 
@@ -128,7 +136,7 @@ For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development us
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | /api/auth/signup | Create an account from JSON email/password; return 201 or 409 for duplicate email |
+| POST | /api/auth/signup | Create an account and café from JSON email/password/cafeName; return 201 or 409 for duplicate email |
 | POST | /api/auth/login | Log in using form-encoded email/password; return account details or a generic 401 |
 | POST | /api/auth/logout | Invalidate the session and return 204 |
 | GET | /api/auth/me | Return the current account, or 401 if not logged in |
@@ -166,7 +174,7 @@ See the [GitHub checks](https://github.com/mayataji3-star/feedback_app/actions/w
 
 See ARCHITECTURE.md for the request flow and database design.
 
-The app supports accounts, session login and feedback entry/listing for one shared sample café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Organisation permissions, separate customer workspaces, AI summaries and simulated billing are planned for later stages.
+The app supports accounts, session login and feedback entry/listing within the signed-in user's café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Team invitations and team-management controls are not implemented yet. AI summaries and simulated billing are planned for later stages.
 
 ## Stop the application
 

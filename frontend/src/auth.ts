@@ -33,8 +33,8 @@ export class AuthService {
     );
   }
 
-  signup(email: string, password: string) {
-    return this.http.post<CurrentUser>('/api/auth/signup', { email: email.trim(), password });
+  signup(email: string, password: string, cafeName: string) {
+    return this.http.post<CurrentUser>('/api/auth/signup', { email: email.trim(), password, cafeName: cafeName.trim() });
   }
 
   login(email: string, password: string) {

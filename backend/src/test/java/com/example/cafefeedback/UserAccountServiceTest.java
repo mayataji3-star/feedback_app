@@ -16,11 +16,11 @@ class UserAccountServiceTest {
         try (var validators = Validation.buildDefaultValidatorFactory()) {
             UserAccountService service = new UserAccountService(jdbc, encoder, Clock.systemUTC(), validators.getValidator());
             for (String email : new String[] { null, "", "not-an-email" }) {
-                assertThatThrownBy(() -> service.create(email, "Example password"))
+                assertThatThrownBy(() -> service.create(email, "Example password", "Test Cafe"))
                     .isInstanceOf(jakarta.validation.ConstraintViolationException.class);
             }
             for (String password : new String[] { null, "", "x".repeat(11), "😀".repeat(6), "x".repeat(73), "é".repeat(37) }) {
-                assertThatThrownBy(() -> service.create("maya@x.com", password))
+                assertThatThrownBy(() -> service.create("maya@x.com", password, "Test Cafe"))
                     .isInstanceOf(IllegalArgumentException.class);
             }
             verifyNoInteractions(jdbc, encoder);

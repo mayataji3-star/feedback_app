@@ -17,17 +17,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class FeedbackController {
     private final FeedbackService service;
+    private final MembershipService memberships;
 
-    public FeedbackController(FeedbackService service) {
+    public FeedbackController(FeedbackService service, MembershipService memberships) {
         this.service = service;
+        this.memberships = memberships;
     }
 
     public record Choice(String value, String label) {}
     public record Options(List<Choice> sources, List<Choice> categories) {}
 
     @GetMapping("/feedback")
-    public FeedbackService.Board list() {
-        return service.board();
+    public FeedbackService.Board list(@AuthenticationPrincipal AccountPrincipal user) {
+        return service.board(user.id());
     }
 
     @PostMapping("/feedback")
@@ -38,12 +40,13 @@ public class FeedbackController {
     }
 
     @GetMapping("/feedback/{id}")
-    public FeedbackEntry get(@PathVariable long id) {
-        return service.get(id);
+    public FeedbackEntry get(@PathVariable long id, @AuthenticationPrincipal AccountPrincipal user) {
+        return service.get(id, user.id());
     }
 
     @GetMapping("/options")
-    public Options options() {
+    public Options options(@AuthenticationPrincipal AccountPrincipal user) {
+        memberships.require(user.id());
         return new Options(
             Arrays.stream(FeedbackSource.values()).map(x -> new Choice(x.name(), x.label())).toList(),
             Arrays.stream(FeedbackCategory.values()).map(x -> new Choice(x.name(), x.label())).toList()

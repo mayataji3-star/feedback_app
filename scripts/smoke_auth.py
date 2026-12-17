@@ -51,7 +51,7 @@ email = f'smoke-{uuid.uuid4().hex}@example.com'
 password = secrets.token_urlsafe(20)
 request('/api/auth/csrf', expected=204)
 csrf = {'headerName': 'X-XSRF-TOKEN', 'token': next(cookie.value for cookie in cookies if cookie.name == 'XSRF-TOKEN')}
-account = request('/api/auth/signup', 'POST', {'email': email, 'password': password}, csrf, expected=201)
+account = request('/api/auth/signup', 'POST', {'email': email, 'password': password, 'cafeName': 'Smoke Test Cafe'}, csrf, expected=201)
 request('/api/auth/login', 'POST', {'email': email.upper(), 'password': password}, csrf, form=True)
 assert request('/api/auth/me')['id'] == account['id']
 request('/api/auth/csrf', expected=204)

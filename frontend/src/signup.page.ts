@@ -10,22 +10,23 @@ export class SignupPage {
   private readonly router = inject(Router);
   readonly busy = signal(false);
   readonly error = signal('');
+  cafeName = '';
   email = '';
   password = '';
 
   submit(): void {
     if (this.busy() || !this.auth.ready()) return;
     this.error.set('');
-    if (!this.email.trim() || Array.from(this.password).length < 12) {
-      this.error.set('Enter an email and a password with at least 12 characters.');
+    if (!this.cafeName.trim() || this.cafeName.trim().length > 120 || !this.email.trim() || Array.from(this.password).length < 12) {
+      this.error.set('Enter a cafe name (up to 120 characters), an email and a password with at least 12 characters.');
       return;
     }
     this.busy.set(true);
-    this.auth.signup(this.email, this.password).subscribe({
+    this.auth.signup(this.email, this.password, this.cafeName).subscribe({
       next: user => {
         this.password = '';
         this.auth.suggestedEmail.set(user.email);
-        this.auth.notice.set('Account created. Log in with your email and password.');
+        this.auth.notice.set('Your cafe and owner account were created. Log in with your email and password.');
         void this.router.navigateByUrl('/login', { replaceUrl: true }).finally(() => this.busy.set(false));
       },
       error: (response: HttpErrorResponse) => {

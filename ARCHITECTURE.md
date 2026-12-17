@@ -14,7 +14,7 @@ Angular sends a request through its development proxy or nginx to the Spring Boo
 
 Angular fetches the source and category choices from the backend. On save, it submits the comment, choice values and a request UUID. The Java request record rejects missing and invalid values before the service runs.
 
-The service selects the sample café server-side, locks its row and checks for an earlier save with the same request ID. It counts entries in the current Jordan calendar month and rejects a new save once the count reaches 50. A successful transaction inserts the entry and returns its fields. The UI refreshes its list and monthly count. The café lock makes concurrent submissions wait their turn, and the unique request ID avoids duplicate entries on an unchanged retry.
+The service resolves the current user's café from memberships on every request, locks its row and checks for an earlier save with the same request ID. It counts entries in the current Jordan calendar month and rejects a new save once the count reaches 50. A successful transaction inserts the entry and returns its fields. The UI refreshes its list and monthly count. The café lock makes concurrent submissions wait their turn, and the unique request ID avoids duplicate entries on an unchanged retry.
 
 Flyway creates the tables using versioned SQL. Feedback has a primary key, a café foreign key, fixed-choice constraints, a nonblank comment constraint, and a unique café/request pair. A café/date index supports the monthly count and newest-first list. Backend credentials come from environment variables or the local development defaults.
 
@@ -32,7 +32,7 @@ SpaCsrfTokenRequestHandler follows Spring Security's SPA integration: it materia
 
 FeedbackAuthenticationFilter runs after the session security context is loaded and before CsrfFilter. It returns 401 for anonymous feedback requests, including POSTs that have no CSRF token. Authenticated requests continue through normal CSRF and authorization checks; missing or mismatched CSRF data returns 403. The controller gets the account ID from the authenticated principal and passes it to the feedback service as created_by. Client-supplied author fields are rejected, and query parameters cannot override the session author.
 
-Logout is POST-only, invalidates the session, clears authentication and expires both cookies. The health check stays public. The current sample café is shared; organisation access control is a later step.
+Logout is POST-only, invalidates the session, clears authentication and expires both cookies. The health check stays public. New café owners have separate feedback boards; invitation and team-management actions will be added separately.
 
 ## Routed frontend and feedback authors
 
@@ -65,3 +65,35 @@ sequenceDiagram
 
 Angular sends the session cookie automatically. Its HttpClient reads the CSRF cookie and sends the token in the X-XSRF-TOKEN header for state-changing relative requests. The backend returns 401 for anonymous feedback requests and 403 for authenticated writes with an invalid CSRF token. The browser cannot choose the feedback author.
 
+
+## Café signup and membership lookup
+
+```mermaid
+sequenceDiagram
+    participant A as Angular
+    participant B as Spring Boot
+    participant D as PostgreSQL
+    A->>B: Signup with email, password, cafeName and CSRF
+    B->>D: Begin transaction; insert user with BCrypt hash
+    B->>D: Insert named cafe and OWNER membership
+    B->>D: Commit all three, or roll back on failure
+    B-->>A: 201 with account details
+    A->>B: Feedback request with login session cookie
+    B->>D: Find current membership using session user ID
+    B->>D: Query feedback WHERE cafe_id matches membership
+    B-->>A: This cafe's feedback, or 404 for another cafe's ID
+```
+
+V4 removes cafes.is_demo and adds memberships and invitations. MembershipService.require reads memberships using the authenticated user's ID. FeedbackController supplies that ID from AccountPrincipal; FeedbackService uses the resulting café ID for list, lookup, retry, save and monthly-count queries. Café locking continues to serialize saves for the monthly cap. The browser cannot choose the café or author. A missing membership returns 403 on feedback/options; it is not cached at login.
+
+```mermaid
+erDiagram
+    USERS ||--o| MEMBERSHIPS : belongs_through
+    CAFES ||--o{ MEMBERSHIPS : has
+    CAFES ||--o{ FEEDBACK : contains
+    USERS o|--o{ FEEDBACK : authors
+    CAFES ||--o{ INVITATIONS : has
+    USERS ||--o{ INVITATIONS : invites
+```
+
+memberships.user_id is a primary key and foreign key, cafe_id references cafes, and role allows OWNER or MEMBER. A partial unique index limits a café to one owner. Invitations contain cafe_id, normalized email, unique token_hash, invited_by, created_at, expires_at and used_at; the table is prepared for the later invitation service.

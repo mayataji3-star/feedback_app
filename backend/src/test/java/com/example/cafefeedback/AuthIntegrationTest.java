@@ -28,6 +28,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     }
 
     @BeforeEach void clearDatabase() {
+        jdbc.update("DELETE FROM invitations");
         jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM users");
     }
@@ -42,7 +43,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     }
     ResultActions signup(String email, String password) throws Exception {
         Token csrf = token(null);
-        String body = json.writeValueAsString(java.util.Map.of("email", email, "password", password));
+        String body = json.writeValueAsString(java.util.Map.of("email", email, "password", password, "cafeName", "Test Cafe"));
         return mvc.perform(post("/api/auth/signup").session(csrf.session()).cookie(csrf.cookie()).header(csrf.header(), csrf.value())
             .contentType(MediaType.APPLICATION_JSON).content(body));
     }
@@ -51,7 +52,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
             .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("email", email).param("password", password));
     }
     MockHttpSession authenticated() throws Exception {
-        accounts.create("maya@x.com", PASSWORD);
+        accounts.create("maya@x.com", PASSWORD, "Test Cafe");
         var result = login(token(null), "maya@x.com", PASSWORD).andExpect(status().isOk()).andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
     }
@@ -79,7 +80,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     }
 
     @Test void wrongEmailAndWrongPasswordHaveIdenticalErrors() throws Exception {
-        accounts.create("maya@x.com", PASSWORD);
+        accounts.create("maya@x.com", PASSWORD, "Test Cafe");
         String unknown = login(token(null), "unknown@x.com", PASSWORD).andExpect(status().isUnauthorized())
             .andReturn().getResponse().getContentAsString();
         String incorrect = login(token(null), "maya@x.com", "Wrong password 123!").andExpect(status().isUnauthorized())
@@ -91,7 +92,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     }
 
     @Test void loginRotatesSessionAndCurrentUserPersistsAcrossRequests() throws Exception {
-        UserAccount account = accounts.create("maya@x.com", PASSWORD);
+        UserAccount account = accounts.create("maya@x.com", PASSWORD, "Test Cafe");
         Token csrf = token(null);
         String before = csrf.session().getId();
         MvcResult login = login(csrf, "MAYA@X.COM", PASSWORD).andExpect(status().isOk())
@@ -134,7 +135,7 @@ class AuthIntegrationTest extends PostgresIntegrationSupport {
     }
 
     @Test void loginRefreshesCsrfAndFeedbackAuthorComesFromSession() throws Exception {
-        UserAccount account = accounts.create("maya@x.com", PASSWORD);
+        UserAccount account = accounts.create("maya@x.com", PASSWORD, "Test Cafe");
         Token before = token(null);
         MockHttpSession session = (MockHttpSession) login(before, "maya@x.com", PASSWORD)
             .andExpect(status().isOk()).andReturn().getRequest().getSession(false);

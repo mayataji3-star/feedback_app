@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean FeedbackService service;
+    @MockitoBean MembershipService memberships;
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postFeedback() {
         var principal = new AccountPrincipal(1, "fixture@x.com", "unused", OffsetDateTime.parse("2026-11-15T12:00:00Z"));

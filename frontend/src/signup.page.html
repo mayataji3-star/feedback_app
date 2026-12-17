@@ -5,12 +5,14 @@
   @if (auth.ready()) {
     <form (ngSubmit)="submit()">
       <fieldset [disabled]="busy()">
+        <label for="signup-cafe">Cafe name</label>
+        <input id="signup-cafe" name="cafeName" type="text" [(ngModel)]="cafeName" autocomplete="organization" maxlength="120" required>
         <label for="signup-email">Email</label>
         <input id="signup-email" name="email" type="email" [(ngModel)]="email" autocomplete="username" maxlength="254" required>
         <label for="signup-password">Password</label>
         <input id="signup-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-hint">
         <p class="hint" id="signup-password-hint">Use at least 12 characters.</p>
-        <button type="submit" [disabled]="busy() || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
+        <button type="submit" [disabled]="busy() || !cafeName.trim() || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
       </fieldset>
     </form>
   } @else {

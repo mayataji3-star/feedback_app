@@ -30,6 +30,8 @@ public class UserAccountService {
         this.validator = validator;
     }
 
+    private record CafeInput(@NotBlank @Size(max = 120) String name) {}
+
     private record EmailInput(@NotBlank @Email @Size(max = 254) String email) {}
 
     public static class EmailAlreadyRegisteredException extends RuntimeException {
@@ -45,7 +47,7 @@ public class UserAccountService {
     }
 
     @Transactional
-    public UserAccount create(String email, String rawPassword) {
+    public UserAccount create(String email, String rawPassword, String cafeName) {
         String normalizedEmail = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
         var violations = validator.validate(new EmailInput(normalizedEmail));
         if (!violations.isEmpty()) {
@@ -56,9 +58,13 @@ public class UserAccountService {
             || rawPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new InvalidPasswordException();
         }
+        String name = cafeName == null ? null : cafeName.strip();
+        var cafeViolations = validator.validate(new CafeInput(name));
+        if (!cafeViolations.isEmpty()) throw new ConstraintViolationException(cafeViolations);
         String hash = passwordEncoder.encode(rawPassword);
+        UserAccount account;
         try {
-            return jdbc.queryForObject("""
+            account = jdbc.queryForObject("""
                 INSERT INTO users (email, password_hash, created_at)
                 VALUES (?, ?, ?) RETURNING id, email, created_at
                 """, (row, number) -> new UserAccount(row.getLong("id"), row.getString("email"),
@@ -69,5 +75,8 @@ public class UserAccountService {
             // Do not expose SQL parameters or password hashes through an account error.
             throw new EmailAlreadyRegisteredException();
         }
+        long cafeId = jdbc.queryForObject("INSERT INTO cafes(name) VALUES (?) RETURNING id", Long.class, name);
+        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'OWNER')", account.id(), cafeId);
+        return account;
     }
 }

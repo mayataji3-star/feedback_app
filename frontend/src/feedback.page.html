@@ -1,6 +1,6 @@
 <div class="account-bar">
   <div>
-    <p class="cafe">{{ board()?.cafeName || 'Sample café' }}</p>
+    <p class="cafe">{{ board()?.cafeName || 'Your café' }}</p>
     <p>Logged in as <strong>{{ auth.user()?.email }}</strong></p>
   </div>
   <button class="secondary" type="button" (click)="logout()" [disabled]="signingOut() || saving()">

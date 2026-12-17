@@ -19,13 +19,13 @@ import org.springframework.web.server.ResponseStatusException;
 class FeedbackServiceTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
-    private final FeedbackService service = new FeedbackService(jdbc, clock);
+    private final MembershipService memberships = mock(MembershipService.class);
+    private final FeedbackService service = new FeedbackService(jdbc, clock, memberships);
     private final UUID requestId = UUID.randomUUID();
 
     @Test
     void rejectsEntry51AfterLockingTheCafe() {
-        when(jdbc.queryForList("SELECT id FROM cafes WHERE is_demo = TRUE FOR UPDATE", Long.class))
-            .thenReturn(List.of(1L));
+        when(memberships.require(1L)).thenReturn(new MembershipService.Membership(1L, "OWNER"));
         when(jdbc.queryForObject(contains("COUNT(*)"), eq(Long.class), eq(1L), any(), any()))
             .thenReturn(50L);
         assertThatThrownBy(() -> service.save(
@@ -37,8 +37,7 @@ class FeedbackServiceTest {
 
     @Test
     void anUnchangedRetryReturnsTheOriginalEntryWithoutUsingAnotherSlot() {
-        when(jdbc.queryForList("SELECT id FROM cafes WHERE is_demo = TRUE FOR UPDATE", Long.class))
-            .thenReturn(List.of(1L));
+        when(memberships.require(1L)).thenReturn(new MembershipService.Membership(1L, "OWNER"));
         FeedbackEntry saved = new FeedbackEntry(2, "Hello", FeedbackSource.OTHER, null,
             OffsetDateTime.parse("2026-11-29T10:00:00Z"), "fixture@x.com");
         when(jdbc.query(contains("request_id"),

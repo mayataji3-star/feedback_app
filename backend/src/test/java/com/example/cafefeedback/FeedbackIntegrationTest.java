@@ -27,12 +27,13 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
 
     @BeforeEach
     void cleanIsolatedFixture() {
+        jdbc.update("DELETE FROM invitations");
         jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM users");
-        jdbc.update("DELETE FROM cafes WHERE is_demo = FALSE");
-        cafe = jdbc.queryForObject("SELECT id FROM cafes WHERE is_demo = TRUE", Long.class);
-        UserAccount fixture = accounts.create("fixture@x.com", "Fixture password 123!");
+        jdbc.update("DELETE FROM cafes");
+        UserAccount fixture = accounts.create("fixture@x.com", "Fixture password 123!", "Test Cafe");
         fixtureUserId = fixture.id();
+        cafe = jdbc.queryForObject("SELECT cafe_id FROM memberships WHERE user_id=?", Long.class, fixtureUserId);
         var principal = new AccountPrincipal(fixture.id(), fixture.email(), "unused", fixture.createdAt());
         mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
             .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
@@ -57,8 +58,8 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
     @Test
     void flywayBuildsRealPostgresSchema() {
         assertThat(jdbc.queryForObject("SELECT version()", String.class)).contains("PostgreSQL 17");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(3);
-        assertThat(service.board().cafeName()).isEqualTo("Demo Café");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(4);
+        assertThat(service.board(fixtureUserId).cafeName()).isEqualTo("Test Cafe");
     }
     @Test
     void savesThroughHttpThenReadsBackFromDatabaseAndList() throws Exception {
@@ -73,7 +74,7 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
             .andExpect(jsonPath("$.entries[0].id").value(id))
             .andExpect(jsonPath("$.usedThisMonth").value(1));
         // A second independent read models a refresh: the value comes from PostgreSQL.
-        assertThat(service.board().entries()).hasSize(1);
+        assertThat(service.board(fixtureUserId).entries()).hasSize(1);
     }
     @Test
     void missingItemReturns404() throws Exception {
@@ -118,16 +119,16 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
             .andExpect(status().isCreated());
         mvc.perform(post("/api/feedback").contentType(MediaType.APPLICATION_JSON).content(body("Number 51")))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.message").exists());
-        assertThat(service.board().entries()).hasSize(50);
-        assertThat(service.board().usedThisMonth()).isEqualTo(50);
+        assertThat(service.board(fixtureUserId).entries()).hasSize(50);
+        assertThat(service.board(fixtureUserId).usedThisMonth()).isEqualTo(50);
     }
     @Test
     void calendarMonthUsesJordanBoundaryAndKeepsPreviousComments() {
         seed(50, OffsetDateTime.parse("2026-10-31T20:59:59Z")); // October 31 in Jordan
         seed(1, OffsetDateTime.parse("2026-10-31T21:00:00Z")); // November 1 in Jordan
-        assertThat(service.board().usedThisMonth()).isEqualTo(1);
-        assertThat(service.board().entries()).hasSize(51);
-        assertThat(service.board().resetsAt().toInstant()).isEqualTo(Instant.parse("2026-11-30T21:00:00Z"));
+        assertThat(service.board(fixtureUserId).usedThisMonth()).isEqualTo(1);
+        assertThat(service.board(fixtureUserId).entries()).hasSize(51);
+        assertThat(service.board(fixtureUserId).resetsAt().toInstant()).isEqualTo(Instant.parse("2026-11-30T21:00:00Z"));
     }
     @Test
     void unchangedRetryIsNotCountedTwiceEvenAtLimit() {
@@ -135,7 +136,7 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
         FeedbackRequest request = request("One submission");
         FeedbackEntry first = service.save(request, fixtureUserId);
         assertThat(service.save(request, fixtureUserId).id()).isEqualTo(first.id());
-        assertThat(service.board().usedThisMonth()).isEqualTo(50);
+        assertThat(service.board(fixtureUserId).usedThisMonth()).isEqualTo(50);
         var changed = new FeedbackRequest("Changed", request.source(), request.category(), request.requestId());
         assertThatThrownBy(() -> service.save(changed, fixtureUserId)).isInstanceOf(ResponseStatusException.class);
     }
@@ -146,7 +147,7 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
             INSERT INTO feedback(cafe_id,request_id,comment,source,created_at)
             VALUES (?,gen_random_uuid(),'Private to other cafe','OTHER',now()) RETURNING id
             """, Long.class, other);
-        assertThat(service.board().entries()).isEmpty();
+        assertThat(service.board(fixtureUserId).entries()).isEmpty();
         mvc.perform(get("/api/feedback/" + id)).andExpect(status().isNotFound());
     }
     @Test
@@ -167,20 +168,20 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
             start.countDown();
             assertThat(List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
                 .containsExactlyInAnyOrder(true, false);
-            assertThat(service.board().usedThisMonth()).isEqualTo(50);
+            assertThat(service.board(fixtureUserId).usedThisMonth()).isEqualTo(50);
         } finally { pool.shutdownNow(); }
     }
 
     @Test
     void accountCreationStoresOnlySaltedBcryptHashes() {
-        UserAccount account = accounts.create(" Maya@x.com ", "Example password 123!");
+        UserAccount account = accounts.create(" Maya@x.com ", "Example password 123!", "Test Cafe");
         assertThat(account.email()).isEqualTo("maya@x.com");
         assertThat(account.createdAt().toInstant()).isEqualTo(Instant.parse("2026-11-15T12:00:00Z"));
         String stored = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, account.id());
         assertThat(stored).startsWith("$2a$12$").isNotEqualTo("Example password 123!");
         assertThat(passwordEncoder.matches("Example password 123!", stored)).isTrue();
         assertThat(passwordEncoder.matches("Wrong password", stored)).isFalse();
-        UserAccount another = accounts.create("another@x.com", "Example password 123!");
+        UserAccount another = accounts.create("another@x.com", "Example password 123!", "Test Cafe");
         assertThat(jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, another.id()))
             .isNotEqualTo(stored);
         assertThat(account.toString()).doesNotContain(stored, "Example password 123!");
@@ -188,11 +189,11 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
 
     @Test
     void databaseEmailUniquenessIgnoresCaseEvenWithoutTheService() {
-        UserAccount account = accounts.create("Maya@x.com", "Example password 123!");
+        UserAccount account = accounts.create("Maya@x.com", "Example password 123!", "Test Cafe");
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, account.id());
         assertThatThrownBy(() -> jdbc.update("INSERT INTO users(email,password_hash) VALUES (?,?)", "MAYA@X.COM", hash))
             .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
-        assertThatThrownBy(() -> accounts.create("MAYA@X.COM", "Another password"))
+        assertThatThrownBy(() -> accounts.create("MAYA@X.COM", "Another password", "Test Cafe"))
             .isInstanceOf(UserAccountService.EmailAlreadyRegisteredException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = 'maya@x.com'", Long.class)).isEqualTo(1);
     }
@@ -207,9 +208,9 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
     @Test
     void feedbackAuthorIsOptionalButMustReferenceAnExistingUser() {
         seed(1, OffsetDateTime.parse("2026-11-10T12:00:00Z"));
-        FeedbackEntry entry = service.get(jdbc.queryForObject("SELECT id FROM feedback", Long.class));
+        FeedbackEntry entry = service.get(jdbc.queryForObject("SELECT id FROM feedback", Long.class), fixtureUserId);
         assertThat(jdbc.queryForObject("SELECT created_by FROM feedback WHERE id = ?", Long.class, entry.id())).isNull();
-        UserAccount author = accounts.create("author@x.com", "Example password 123!");
+        UserAccount author = accounts.create("author@x.com", "Example password 123!", "Test Cafe");
         jdbc.update("UPDATE feedback SET created_by = ? WHERE id = ?", author.id(), entry.id());
         assertThat(jdbc.queryForObject("SELECT created_by FROM feedback WHERE id = ?", Long.class, entry.id())).isEqualTo(author.id());
         assertThatThrownBy(() -> jdbc.update("UPDATE feedback SET created_by = -999 WHERE id = ?", entry.id()))
@@ -241,10 +242,12 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
 
     @Test
     void feedbackResponsesIncludeTheOriginalAuthorsEmail() throws Exception {
-        UserAccount author = accounts.create("author2@x.com", "Example password 123!");
+        UserAccount author = accounts.create("author2@x.com", "Example password 123!", "Test Cafe");
+        jdbc.update("DELETE FROM memberships WHERE user_id=?", author.id());
+        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'MEMBER')", author.id(), cafe);
         FeedbackEntry saved = service.save(request("By another signed-in user"), author.id());
         assertThat(saved.authorEmail()).isEqualTo("author2@x.com");
-        assertThat(service.get(saved.id()).authorEmail()).isEqualTo("author2@x.com");
+        assertThat(service.get(saved.id(), author.id()).authorEmail()).isEqualTo("author2@x.com");
         mvc.perform(get("/api/feedback")).andExpect(status().isOk())
             .andExpect(jsonPath("$.entries[0].authorEmail").value("author2@x.com"))
             .andExpect(jsonPath("$.entries[0].passwordHash").doesNotExist());
@@ -258,9 +261,9 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
     @Test
     void legacyFeedbackRemainsVisibleWithoutInventingAnAuthor() throws Exception {
         seed(1, OffsetDateTime.parse("2026-11-10T12:00:00Z"));
-        FeedbackEntry legacy = service.board().entries().getFirst();
+        FeedbackEntry legacy = service.board(fixtureUserId).entries().getFirst();
         assertThat(legacy.authorEmail()).isNull();
-        assertThat(service.get(legacy.id()).authorEmail()).isNull();
+        assertThat(service.get(legacy.id(), fixtureUserId).authorEmail()).isNull();
         mvc.perform(get("/api/feedback")).andExpect(status().isOk())
             .andExpect(jsonPath("$.entries.length()").value(1))
             .andExpect(jsonPath("$.entries[0].authorEmail").isEmpty());
