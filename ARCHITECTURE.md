@@ -32,7 +32,7 @@ SpaCsrfTokenRequestHandler follows Spring Security's SPA integration: it materia
 
 FeedbackAuthenticationFilter runs after the session security context is loaded and before CsrfFilter. It returns 401 for anonymous feedback requests, including POSTs that have no CSRF token. Authenticated requests continue through normal CSRF and authorization checks; missing or mismatched CSRF data returns 403. The controller gets the account ID from the authenticated principal and passes it to the feedback service as created_by. Client-supplied author fields are rejected, and query parameters cannot override the session author.
 
-Logout is POST-only, invalidates the session, clears authentication and expires both cookies. The health check stays public. New café owners have separate feedback boards; invitation and team-management actions will be added separately.
+Logout is POST-only, invalidates the session, clears authentication and expires both cookies. The health check stays public. New café owners have separate feedback boards; owners can create staff invitations; team listing and owner-only member removal are provided by TeamService.
 
 ## Routed frontend and feedback authors
 
@@ -96,4 +96,56 @@ erDiagram
     USERS ||--o{ INVITATIONS : invites
 ```
 
-memberships.user_id is a primary key and foreign key, cafe_id references cafes, and role allows OWNER or MEMBER. A partial unique index limits a café to one owner. Invitations contain cafe_id, normalized email, unique token_hash, invited_by, created_at, expires_at and used_at; the table is prepared for the later invitation service.
+memberships.user_id is a primary key and foreign key, cafe_id references cafes, and role allows OWNER or MEMBER. A partial unique index limits a café to one owner. Invitations contain cafe_id, normalized email, unique token_hash, invited_by, created_at, expires_at and used_at; InvitationService uses this table for invitation creation, preview and acceptance.
+
+## Invitation creation and acceptance
+
+```mermaid
+sequenceDiagram
+    participant O as Owner browser
+    participant B as Spring Boot
+    participant D as PostgreSQL
+    participant S as Staff browser
+    O->>B: POST /api/invitations with email, session and CSRF
+    B->>D: Check current OWNER membership; store token hash and seven-day expiry
+    B-->>O: Private signup link, returned once
+    O-->>S: Owner shares link manually
+    S->>B: POST /api/auth/invitation with token and CSRF
+    B-->>S: Cafe name, invited email and expiry
+    S->>B: POST /api/auth/signup with invitationToken, email and password
+    B->>D: Lock invite; check email, unused status, expiry and inviting owner
+    B->>D: Create user and MEMBER; mark used; commit together
+    B-->>S: Account created; continue to login
+```
+
+InvitationService generates 32 random bytes with SecureRandom, encodes them as unpadded URL-safe Base64 and stores a SHA-256 digest. Since this is a high-entropy random token, the digest is a lookup key; user passwords continue to use BCrypt. No raw invitation token is stored in PostgreSQL. The token travels in a URL fragment and POST bodies, and creation/preview responses are not cached.
+
+The invitation supplies cafe_id. The accepting browser cannot supply a membership role or select a different café. UserAccountService.createMember reuses account validation and BCrypt hashing and inserts only MEMBER. A FOR UPDATE invitation-row lock serializes acceptance attempts. Account creation, membership insertion and used_at update share one transaction; failed or expired acceptance rolls everything back. Replays are rejected before duplicate account creation. Ownership is rechecked from memberships at creation and validation.
+
+Angular InvitationsPanel reads /api/membership and shows its controls to owners. InvitationController still enforces permission through InvitationService regardless of visibility. SignupPage reads the invite fragment, posts it for preview, shows the invited café and locks the email field; the backend independently validates that email. Invalid links display an error rather than a normal signup form. No email sender, password reset, billing or ownership-transfer system is added.
+
+## Roles, team access and removal
+
+TeamController obtains the requester ID from AccountPrincipal, and TeamService reads the current membership. GET /api/team lists only members with the resolved cafe_id and returns a deliberately limited DTO containing user ID, email, role and join time. No account password hashes are selected.
+
+DELETE /api/team/{userId} requires an OWNER membership. TeamService locks the café row and rechecks the requester, rejects owner self-removal, and deletes only a matching MEMBER membership in the same café. Keeping the account preserves historical feedback.created_by links. No ownership-transfer, extra owner, account deletion or role-editing API is added.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner browser
+    participant B as Spring Boot
+    participant D as PostgreSQL
+    participant M as Member browser
+    O->>B: DELETE /api/team/memberId with session and CSRF
+    B->>D: Check current OWNER; lock cafe; reject self-removal
+    B->>D: Delete MEMBER membership in that cafe; commit
+    B-->>O: 204 No Content
+    M->>B: Next request with existing login session
+    B->>D: Look up current membership
+    D-->>B: No membership
+    B-->>M: 403 Forbidden
+```
+
+FeedbackService.categorise uses the same server-side membership lookup and an UPDATE constrained by both entry ID and cafe_id. Both roles can categorise; foreign IDs return 404. The update does not change created_by, created_at or the monthly count. Category values are parsed as FeedbackCategory, including null to clear an optional category.
+
+Angular's /team route uses the existing auth guard. TeamPage renders the member list and owner controls; InvitationsPanel continues to enforce its own visible role check. These UI checks do not authorize requests. FeedbackAuthenticationFilter also covers team requests so anonymous writes return 401 before CSRF validation; signed-in writes still require a valid CSRF cookie/header.

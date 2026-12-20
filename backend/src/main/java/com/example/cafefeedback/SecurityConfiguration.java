@@ -42,7 +42,7 @@ public class SecurityConfiguration {
             .addFilterBefore(new FeedbackAuthenticationFilter(json), CsrfFilter.class)
             .authorizeHttpRequests(access -> access
                 .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health", "/api/health").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/invitation").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
             .requestCache(AbstractHttpConfigurer::disable)

@@ -1,9 +1,11 @@
 <div class="account-bar">
   <div>
     <p class="cafe">{{ board()?.cafeName || 'Your café' }}</p>
+    @if (board(); as data) { <p>Your role: <strong>{{ data.role === 'OWNER' ? 'Owner' : 'Member' }}</strong></p> }
     <p>Logged in as <strong>{{ auth.user()?.email }}</strong></p>
   </div>
-  <button class="secondary" type="button" (click)="logout()" [disabled]="signingOut() || saving()">
+  <a routerLink="/team">Team and invitations</a>
+  <button class="secondary" type="button" (click)="logout()" [disabled]="signingOut() || saving() || changingCategory() !== null">
     {{ signingOut() ? 'Logging out…' : 'Log out' }}
   </button>
 </div>
@@ -75,7 +77,13 @@
             </div>
             <p class="comment" dir="auto">{{ entry.comment }}</p>
             <div class="entry-footer">
-              <span class="category">{{ label(options().categories, entry.category) }}</span>
+              <div class="category-control">
+                <label [for]="'entry-category-' + entry.id">Category</label>
+                <select [id]="'entry-category-' + entry.id" [ngModel]="entry.category || ''" (ngModelChange)="updateCategory(entry, $event)" [disabled]="changingCategory() !== null || saving()">
+                  <option value="">Uncategorized</option>
+                  @for (choice of options().categories; track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }
+                </select>
+              </div>
               <p class="author">Added by {{ entry.authorEmail || 'Unknown (older feedback)' }}</p>
             </div>
           </article>

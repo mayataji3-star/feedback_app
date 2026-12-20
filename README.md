@@ -98,6 +98,7 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 | /login | Log in | Signed-out users |
 | /signup | Create an account | Signed-out users |
 | /feedback | Feedback form and saved list | Signed-in users |
+| /team | Café team, invitations and member removal | Signed-in café members |
 
 The root address redirects to /feedback. Its Angular authGuard verifies the session with /api/auth/me before the feedback component is displayed and returns a login redirect when no user is signed in. Signed-in users visiting /login or /signup return to /feedback. If the backend cannot be reached, the login/signup page provides a retry action.
 
@@ -140,10 +141,16 @@ For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development us
 | POST | /api/auth/login | Log in using form-encoded email/password; return account details or a generic 401 |
 | POST | /api/auth/logout | Invalidate the session and return 204 |
 | GET | /api/auth/me | Return the current account, or 401 if not logged in |
+| POST | /api/auth/invitation | Preview a valid invitation from JSON token; public with CSRF |
+| POST | /api/invitations | Owner-only: create an invitation from JSON email; return the link once |
+| GET | /api/membership | Return the current café membership and role |
 | GET | /api/auth/csrf | Set the XSRF-TOKEN cookie and return 204 |
 | GET | /api/feedback | List feedback and monthly usage |
 | GET | /api/feedback/{id} | Fetch one entry; return 404 when missing |
 | POST | /api/feedback | Save feedback |
+| PATCH | /api/feedback/{id}/category | Change or clear an existing entry category within the current café |
+| GET | /api/team | List current café members, role and café name |
+| DELETE | /api/team/{userId} | Owner-only: remove a member from the current café |
 | GET | /api/options | List allowed sources and categories |
 | GET | /api/health | Check backend and database through the frontend proxy |
 
@@ -174,7 +181,7 @@ See the [GitHub checks](https://github.com/mayataji3-star/feedback_app/actions/w
 
 See ARCHITECTURE.md for the request flow and database design.
 
-The app supports accounts, session login and feedback entry/listing within the signed-in user's café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Team invitations and team-management controls are not implemented yet. AI summaries and simulated billing are planned for later stages.
+The app supports accounts, session login and feedback entry/listing within the signed-in user's café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Owners can create staff invitation links and remove members. Both roles can view their café team and categorise feedback. AI summaries and simulated billing are planned for later stages.
 
 ## Stop the application
 
@@ -183,3 +190,30 @@ docker compose stop
 ```
 
 The database volume preserves saved feedback.
+
+## Staff invitations
+
+An owner can open Team and invitations from the feedback page, then use Invite staff to enter a new staff email and create a link. Copy the link and send it manually; the app does not send email. Only an OWNER may create invitations, and the backend reads the owner's current membership to select the café. Existing account emails are rejected because each account belongs to one café.
+
+Links use /signup#invite=TOKEN and expire exactly seven days after creation. Angular builds the full link using the current website address, including its port. On localhost, the link works only on the same computer; a shared deployment needs its own reachable address. The fragment keeps the token out of normal HTTP URL/access logs. Links are private and should only be sent to the invited person. The owner can copy the raw link from its creation response; it is not retrievable later from the database.
+
+Open the link while logged out, or in a private browser window. Sign-up shows the café being joined, prefills the invited email and omits the café-name field. The server checks that email case-insensitively. Successful signup creates a MEMBER account in that café; it does not create another café or owner. Normal signup without an invitation still creates a café and OWNER.
+
+The server generates a 32-byte SecureRandom token and stores only its SHA-256 hash. Creation and preview responses use Cache-Control: no-store. Preview sends the token in a CSRF-protected POST body to /api/auth/invitation, rather than an HTTP URL. Signup sends invitationToken to /api/auth/signup. Invalid, expired or used tokens are rejected without falling back to normal owner signup.
+
+Acceptance locks the invitation row, creates the account and member record, and sets used_at in one transaction. Failed signup rolls back all changes; concurrent acceptance allows one success only. Expiry is checked again at consumption. All original V1–V4 migrations remain unchanged, and no new database settings are required.
+
+## Owner and member permissions
+
+| Action | OWNER | MEMBER |
+| --- | --- | --- |
+| Add, view and categorise café feedback | Yes | Yes |
+| View the café team | Yes | Yes |
+| Create staff invitations | Yes | No |
+| Remove a member | Yes | No |
+
+The feedback page shows the café name, signed-in email and current role. Team and invitations opens /team. Owners see Remove controls beside MEMBER accounts and the invitation form; the owner row cannot be removed. A confirmation explains that removal takes access away immediately.
+
+The backend independently checks every permission using the current database membership. Members receive 403 for invite or removal attempts, regardless of visible buttons. Self-removal by an owner returns 409. Removing a nonexistent member or someone from another café returns 404. Removal deletes only the membership: the account and feedback author references remain. A removed member's next café request returns 403 even with the same login session. They can still log out.
+
+Both roles can change a saved entry's category using its dropdown. PATCH /api/feedback/{id}/category accepts a fixed category value or null for Uncategorized, requires CSRF and restricts the update to the current café. It preserves the author, creation time and monthly entry count; another café's entry returns 404. Backend role, self-removal, isolation, CSRF and retained-session removal tests run with mvn verify.

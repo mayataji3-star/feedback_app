@@ -48,6 +48,23 @@ public class UserAccountService {
 
     @Transactional
     public UserAccount create(String email, String rawPassword, String cafeName) {
+        String name = cafeName == null ? null : cafeName.strip();
+        var cafeViolations = validator.validate(new CafeInput(name));
+        if (!cafeViolations.isEmpty()) throw new ConstraintViolationException(cafeViolations);
+        UserAccount account = createAccount(email, rawPassword);
+        long cafeId = jdbc.queryForObject("INSERT INTO cafes(name) VALUES (?) RETURNING id", Long.class, name);
+        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'OWNER')", account.id(), cafeId);
+        return account;
+    }
+
+    @Transactional
+    public UserAccount createMember(String email, String rawPassword, long cafeId) {
+        UserAccount account = createAccount(email, rawPassword);
+        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'MEMBER')", account.id(), cafeId);
+        return account;
+    }
+
+    private UserAccount createAccount(String email, String rawPassword) {
         String normalizedEmail = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
         var violations = validator.validate(new EmailInput(normalizedEmail));
         if (!violations.isEmpty()) {
@@ -58,9 +75,6 @@ public class UserAccountService {
             || rawPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new InvalidPasswordException();
         }
-        String name = cafeName == null ? null : cafeName.strip();
-        var cafeViolations = validator.validate(new CafeInput(name));
-        if (!cafeViolations.isEmpty()) throw new ConstraintViolationException(cafeViolations);
         String hash = passwordEncoder.encode(rawPassword);
         UserAccount account;
         try {
@@ -75,8 +89,6 @@ public class UserAccountService {
             // Do not expose SQL parameters or password hashes through an account error.
             throw new EmailAlreadyRegisteredException();
         }
-        long cafeId = jdbc.queryForObject("INSERT INTO cafes(name) VALUES (?) RETURNING id", Long.class, name);
-        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'OWNER')", account.id(), cafeId);
         return account;
     }
 }

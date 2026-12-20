@@ -62,3 +62,16 @@ footer { margin-top: 34px; font-size: 12px; }
 .auth-switch a { color: #315640; font-weight: 600; text-underline-offset: 3px; }
 .entry-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .author { color: #52675a; font-size: 12px; overflow-wrap: anywhere; max-width: 100%; }
+
+.invite-panel { margin-top: 2rem; }
+.invite-panel input { max-width: 100%; }
+
+.team-panel { overflow-wrap: anywhere; }
+.team-list { list-style: none; padding: 0; }
+.team-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #dbe2db; }
+.team-list p { margin: 0.25rem 0; }
+.team-list button { width: auto; flex-shrink: 0; }
+.category-control { max-width: 18rem; }
+.category-control label { margin-top: 0; }
+.category-control select { margin-bottom: 0; }
+.account-bar { flex-wrap: wrap; }

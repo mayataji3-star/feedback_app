@@ -22,7 +22,11 @@ final class FeedbackAuthenticationFilter extends OncePerRequestFilter {
     private final RequestMatcher feedback = new OrRequestMatcher(
         PathPatternRequestMatcher.withDefaults().matcher("/api/feedback"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/feedback/**"),
-        PathPatternRequestMatcher.withDefaults().matcher("/api/options")
+        PathPatternRequestMatcher.withDefaults().matcher("/api/options"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/invitations"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/membership"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/team"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/team/**")
     );
 
     FeedbackAuthenticationFilter(ObjectMapper json) { this.json = json; }

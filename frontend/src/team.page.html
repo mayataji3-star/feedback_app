@@ -1,0 +1,32 @@
+<div class="account-bar">
+  <a routerLink="/feedback">Back to feedback</a>
+  <button type="button" class="secondary" (click)="logout()" [disabled]="busy() || removing() !== null">Log out</button>
+</div>
+<section class="form-panel team-panel" aria-labelledby="team-heading">
+  <div class="list-heading">
+    <h2 id="team-heading">Team</h2>
+    <button type="button" class="secondary" (click)="refresh()" [disabled]="busy() || removing() !== null">Refresh team</button>
+  </div>
+  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="notice success" role="status">{{ notice() }}</p> }
+  @if (busy()) { <p role="status">Loading…</p> }
+  @if (team(); as data) {
+    <p><strong>{{ data.cafeName }}</strong> · Your role: {{ data.role === 'OWNER' ? 'Owner' : 'Member' }}</p>
+    <ul class="team-list">
+      @for (member of data.members; track member.userId) {
+        <li>
+          <div><strong>{{ member.email }}</strong> @if (member.userId === data.currentUserId) { <span>(you)</span> }
+            <p>{{ member.role === 'OWNER' ? 'Owner' : 'Member' }}</p>
+          </div>
+          @if (data.role === 'OWNER' && member.role === 'MEMBER' && member.userId !== data.currentUserId) {
+            <button type="button" class="secondary" (click)="remove(member)" [disabled]="removing() !== null || busy()" [attr.aria-label]="'Remove ' + member.email">
+              {{ removing() === member.userId ? 'Removing…' : 'Remove' }}
+            </button>
+          }
+        </li>
+      }
+    </ul>
+    @if (data.role === 'OWNER') { <p class="hint">The owner cannot be removed.</p> }
+  }
+</section>
+@if (team()) { <app-invitations-panel /> }

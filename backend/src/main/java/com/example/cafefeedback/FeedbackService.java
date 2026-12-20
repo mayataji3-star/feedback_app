@@ -32,12 +32,14 @@ public class FeedbackService {
         long usedThisMonth,
         int monthlyLimit,
         OffsetDateTime resetsAt,
-        String timeZone
+        String timeZone,
+        String role
     ) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Board board(long userId) {
-        long cafeId = cafeId(userId, false);
+        var membership = memberships.require(userId);
+        long cafeId = membership.cafeId();
         String cafeName = jdbc.queryForObject("SELECT name FROM cafes WHERE id = ?", String.class, cafeId);
         MonthlyWindow window = MonthlyWindow.at(clock);
         List<FeedbackEntry> entries = jdbc.query(
@@ -46,7 +48,7 @@ public class FeedbackService {
             this::mapEntry, cafeId
         );
         return new Board(cafeName, entries, used(cafeId, window), MONTHLY_LIMIT,
-            window.end(), MonthlyWindow.ZONE.getId());
+            window.end(), MonthlyWindow.ZONE.getId(), membership.role());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -96,6 +98,19 @@ public class FeedbackService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback was not found.");
         }
         return entries.getFirst();
+    }
+
+    @Transactional
+    public FeedbackEntry categorise(long id, long userId, FeedbackCategory category) {
+        long cafeId = cafeId(userId, false);
+        List<FeedbackEntry> rows = jdbc.query("""
+            WITH updated AS (
+                UPDATE feedback SET category=? WHERE id=? AND cafe_id=? RETURNING *
+            )
+            SELECT updated.*,u.email AS author_email FROM updated LEFT JOIN users u ON u.id=updated.created_by
+            """, this::mapEntry, category == null ? null : category.name(), id, cafeId);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback was not found.");
+        return rows.getFirst();
     }
 
     private long cafeId(long userId, boolean lock) {

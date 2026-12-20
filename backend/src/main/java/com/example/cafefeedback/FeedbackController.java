@@ -6,6 +6,7 @@ import java.util.List;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,6 +43,14 @@ public class FeedbackController {
     @GetMapping("/feedback/{id}")
     public FeedbackEntry get(@PathVariable long id, @AuthenticationPrincipal AccountPrincipal user) {
         return service.get(id, user.id());
+    }
+
+    public record CategoryRequest(FeedbackCategory category) {}
+
+    @PatchMapping("/feedback/{id}/category")
+    public FeedbackEntry categorise(@PathVariable long id, @AuthenticationPrincipal AccountPrincipal user,
+                                    @RequestBody CategoryRequest request) {
+        return service.categorise(id, user.id(), request.category());
     }
 
     @GetMapping("/options")

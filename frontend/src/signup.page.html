@@ -1,21 +1,25 @@
 <section class="form-panel auth-panel" aria-labelledby="signup-heading">
-  <h2 id="signup-heading">Create your account</h2>
+  <h2 id="signup-heading">{{ invitationToken !== null ? 'Join a cafe' : 'Create your account' }}</h2>
   @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
   @if (auth.connectionError()) { <p class="notice error" role="alert">{{ auth.connectionError() }}</p> }
-  @if (auth.ready()) {
+  @if (checkingInvite()) { <p role="status">Checking invitation…</p> }
+  @if (invitation(); as invite) { <p>You are joining <strong>{{ invite.cafeName }}</strong> as a member.</p> }
+  @if (auth.ready() && !checkingInvite() && (invitationToken === null || invitation())) {
     <form (ngSubmit)="submit()">
       <fieldset [disabled]="busy()">
-        <label for="signup-cafe">Cafe name</label>
-        <input id="signup-cafe" name="cafeName" type="text" [(ngModel)]="cafeName" autocomplete="organization" maxlength="120" required>
+        @if (invitationToken === null) {
+          <label for="signup-cafe">Cafe name</label>
+          <input id="signup-cafe" name="cafeName" type="text" [(ngModel)]="cafeName" autocomplete="organization" maxlength="120" required>
+        }
         <label for="signup-email">Email</label>
-        <input id="signup-email" name="email" type="email" [(ngModel)]="email" autocomplete="username" maxlength="254" required>
+        <input id="signup-email" name="email" type="email" [(ngModel)]="email" [readonly]="invitationToken !== null" autocomplete="username" maxlength="254" required>
         <label for="signup-password">Password</label>
         <input id="signup-password" name="password" type="password" [(ngModel)]="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-hint">
         <p class="hint" id="signup-password-hint">Use at least 12 characters.</p>
-        <button type="submit" [disabled]="busy() || !cafeName.trim() || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
+        <button type="submit" [disabled]="busy() || (invitationToken === null && !cafeName.trim()) || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
       </fieldset>
     </form>
-  } @else {
+  } @else if (!checkingInvite()) {
     <button type="button" (click)="retry()" [disabled]="busy()">Retry connection</button>
   }
   <p class="auth-switch">Already registered? <a routerLink="/login">Log in</a></p>

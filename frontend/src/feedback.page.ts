@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from './auth';
 
@@ -26,6 +26,7 @@ interface Feedback {
 
 interface Board {
   cafeName: string;
+  role: string;
   entries: Feedback[];
   usedThisMonth: number;
   monthlyLimit: number;
@@ -35,7 +36,7 @@ interface Board {
 
 @Component({
   selector: 'app-feedback-page',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './feedback.page.html',
 })
 export class FeedbackPage {
@@ -47,6 +48,7 @@ export class FeedbackPage {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly signingOut = signal(false);
+  readonly changingCategory = signal<number | null>(null);
   readonly error = signal('');
   readonly success = signal('');
   comment = '';
@@ -58,7 +60,7 @@ export class FeedbackPage {
   constructor() { this.refresh(); }
 
   logout(): void {
-    if (this.signingOut() || this.saving()) return;
+    if (this.signingOut() || this.saving() || this.changingCategory() !== null) return;
     this.signingOut.set(true);
     this.error.set('');
     this.auth.logout().subscribe({
@@ -92,7 +94,8 @@ export class FeedbackPage {
       },
       error: (response: HttpErrorResponse) => {
         if (response.status === 401) return;
-        this.error.set('Could not load feedback. Check that the backend and database are running, then refresh.');
+        this.board.set(null);
+        this.error.set(response.error?.message || 'Could not load feedback. Check that the backend and database are running, then refresh.');
         this.loading.set(false);
       },
     });
@@ -137,6 +140,22 @@ export class FeedbackPage {
         if (response.status === 401) return;
         this.error.set(response.error?.message ||
           'Could not confirm the save. Refresh the list before retrying.');
+      },
+    });
+  }
+
+  updateCategory(entry: Feedback, category: string): void {
+    if (this.changingCategory() !== null) return;
+    this.changingCategory.set(entry.id); this.error.set(''); this.success.set('');
+    this.http.patch<Feedback>(`/api/feedback/${entry.id}/category`, {category: category || null}).subscribe({
+      next: updated => {
+        this.board.update(board => board ? {...board, entries: board.entries.map(row => row.id === updated.id ? updated : row)} : null);
+        this.changingCategory.set(null); this.success.set('Category updated.');
+      },
+      error: (response: HttpErrorResponse) => {
+        this.changingCategory.set(null);
+        if (response.status === 403) this.board.set(null);
+        this.error.set(response.error?.message || 'Could not update the category. Refresh and try again.');
       },
     });
   }

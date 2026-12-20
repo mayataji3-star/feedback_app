@@ -1,0 +1,22 @@
+@if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+@if (owner()) {
+  <section class="form-panel invite-panel" aria-labelledby="invite-heading">
+    <h2 id="invite-heading">Invite staff</h2>
+    <p>Create a link for a new staff account. Copy it and send it yourself.</p>
+    <form (ngSubmit)="create()">
+      <fieldset [disabled]="busy()">
+        <label for="invite-email">Staff email</label>
+        <input id="invite-email" name="inviteEmail" type="email" [(ngModel)]="email" autocomplete="off" maxlength="254" required>
+        <button type="submit" [disabled]="busy() || !email.trim()">{{ busy() ? 'Creating link…' : 'Create invite link' }}</button>
+      </fieldset>
+    </form>
+    @if (invite(); as invitation) {
+      <p>Invite for <strong>{{ invitation.email }}</strong>. Expires {{ expiry(invitation.expiresAt) }} (Asia/Amman). Works once.</p>
+      <label for="invite-link">Invitation link</label>
+      <input id="invite-link" type="text" [value]="link()" readonly (click)="$any($event.target).select()">
+      <button type="button" class="secondary" (click)="copy()">Copy link</button>
+      <p class="hint">Keep this link private. Use the same website address when sharing it. A localhost link only works on this computer.</p>
+      @if (copyNotice()) { <p role="status">{{ copyNotice() }}</p> }
+    }
+  </section>
+}
