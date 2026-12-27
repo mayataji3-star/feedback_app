@@ -26,6 +26,12 @@ public class InvitationController {
     public ResponseEntity<InvitationService.Preview> preview(@Valid @RequestBody TokenRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(invitations.preview(request.token()));
     }
+    @PostMapping("/api/invitations/accept")
+    public ResponseEntity<Void> accept(@AuthenticationPrincipal AccountPrincipal user,
+                                       @Valid @RequestBody TokenRequest request) {
+        invitations.acceptExisting(request.token(),user.id());
+        return ResponseEntity.noContent().build();
+    }
     @GetMapping("/api/membership")
     public MembershipService.Membership membership(@AuthenticationPrincipal AccountPrincipal user) {
         return memberships.require(user.id());

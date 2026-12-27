@@ -17,4 +17,7 @@ We store a hash of the token so if someone steals the database they dont get usa
  I choose this so nothing already saved get lost , new people signing up can create their own separate cafes
 
  7- in CafeIsolationIntegrationTest, the test listingAndLookupIgnoreBrowserCafeClaimsAndHideForeignIds creates feedback for cafes A and B and then checks that a user from cafe A: Sees only cafe A’s comments and gets 404 when trying to open cafe B’s comment
-If the query forgot the cafe filter, cafe B’s feedback could appear, and the test would fail 
+If the query forgot the cafe filter, cafe B’s feedback could appear, and the test would fail
+
+Re-inviting removed staff: they log in and accept the new link using the same account, so their password and old feedback links stay unchanged. They remain blocked until they accept.
+An account that already belongs to a cafe cannot accept another invitation. The backend checks this again when the link is accepted, so an older link cannot move someone to another cafe.

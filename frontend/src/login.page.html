@@ -16,5 +16,5 @@
   } @else {
     <button type="button" (click)="retry()" [disabled]="busy()">Retry connection</button>
   }
-  <p class="auth-switch">New here? <a routerLink="/signup">Sign up</a></p>
+  <p class="auth-switch">New here? <a routerLink="/signup" [fragment]="invitationFragment">{{ invitationFragment !== undefined ? 'Back to invitation' : 'Sign up' }}</a></p>
 </section>

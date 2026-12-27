@@ -82,6 +82,7 @@ request('/api/auth/signup', 'POST', {'email': invite_email, 'password': password
 assert len(request('/api/team')['members']) == 2
 request(f"/api/feedback/{saved['id']}/category", 'PATCH', {'category': 'SERVICE'}, csrf)
 request(f"/api/team/{account['id']}", 'DELETE', csrf=csrf, expected=403)
+member_cookies, member_client = cookies, client
 member_cookie = '; '.join(f'{cookie.name}={cookie.value}' for cookie in cookies)
 # A separate browser session keeps the member logged in while the owner removes them.
 cookies = http.cookiejar.CookieJar()
@@ -95,5 +96,19 @@ request(f"/api/team/{account['id']}", 'DELETE', csrf=csrf, expected=409)
 request(f"/api/team/{member['id']}", 'DELETE', csrf=csrf, expected=204)
 assert len(request('/api/team')['members']) == 1
 request('/api/feedback', cookie=member_cookie, expected=403)
+reinvite = request('/api/invitations', 'POST', {'email': invite_email.upper()}, csrf, expected=201)
+rejoin_token = reinvite['invitePath'].split('#invite=', 1)[1]
+request('/api/invitations', 'POST', {'email': email}, csrf, expected=409)
 request('/api/auth/logout', 'POST', {}, csrf, expected=204)
-print('PASS: sessions, feedback, invitations, member permissions, categories, team list, owner protection and removal with a live member session.')
+cookies, client = member_cookies, member_client
+request('/api/auth/csrf', expected=204)
+csrf = {'headerName': 'X-XSRF-TOKEN', 'token': next(cookie.value for cookie in cookies if cookie.name == 'XSRF-TOKEN')}
+request('/api/feedback', expected=403)
+assert request('/api/auth/invitation', 'POST', {'token': rejoin_token}, csrf)['existingAccount'] is True
+request('/api/invitations/accept', 'POST', {'token': rejoin_token}, csrf, expected=204)
+assert request('/api/auth/me')['id'] == member['id']
+assert request('/api/membership')['role'] == 'MEMBER'
+assert len(request('/api/team')['members']) == 2
+request('/api/invitations/accept', 'POST', {'token': rejoin_token}, csrf, expected=400)
+request('/api/auth/logout', 'POST', {}, csrf, expected=204)
+print('PASS: sessions, feedback, invitations, member permissions, categories, team list, owner protection and removal/rejoin with the same account and live session.')

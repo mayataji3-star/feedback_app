@@ -2,7 +2,7 @@
 @if (owner()) {
   <section class="form-panel invite-panel" aria-labelledby="invite-heading">
     <h2 id="invite-heading">Invite staff</h2>
-    <p>Create a link for a new staff account. Copy it and send it yourself.</p>
+    <p>Create a link for new staff or someone who was removed. Copy it and send it yourself. Accounts already belonging to a cafe cannot join another one.</p>
     <form (ngSubmit)="create()">
       <fieldset [disabled]="busy()">
         <label for="invite-email">Staff email</label>

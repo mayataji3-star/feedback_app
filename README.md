@@ -100,7 +100,7 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 | /feedback | Feedback form and saved list | Signed-in users |
 | /team | Café team, invitations and member removal | Signed-in café members |
 
-The root address redirects to /feedback. Its Angular authGuard verifies the session with /api/auth/me before the feedback component is displayed and returns a login redirect when no user is signed in. Signed-in users visiting /login or /signup return to /feedback. If the backend cannot be reached, the login/signup page provides a retry action.
+The root address redirects to /feedback. Its Angular authGuard verifies the session with /api/auth/me before the feedback component is displayed and returns a login redirect when no user is signed in. Signed-in users visiting /login or /signup normally return to /feedback. Invitation fragments are preserved through login, and /signup#invite=TOKEN remains available to signed-in users for explicit acceptance. If the backend cannot be reached, the login/signup page provides a retry action.
 
 The feedback page shows the signed-in email and a logout button. Each entry's Added by label comes from the author's email returned by the API. Accounts currently have no separate display-name field. Legacy feedback without created_by is labelled Unknown (older feedback). If a feedback request receives 401 while the page is open, the session-expiry interceptor clears the client user state and redirects to login.
 
@@ -143,6 +143,7 @@ For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development us
 | GET | /api/auth/me | Return the current account, or 401 if not logged in |
 | POST | /api/auth/invitation | Preview a valid invitation from JSON token; public with CSRF |
 | POST | /api/invitations | Owner-only: create an invitation from JSON email; return the link once |
+| POST | /api/invitations/accept | Signed-in existing account: accept JSON token and join as MEMBER; return 204 |
 | GET | /api/membership | Return the current café membership and role |
 | GET | /api/auth/csrf | Set the XSRF-TOKEN cookie and return 204 |
 | GET | /api/feedback | List feedback and monthly usage |
@@ -193,15 +194,19 @@ The database volume preserves saved feedback.
 
 ## Staff invitations
 
-An owner can open Team and invitations from the feedback page, then use Invite staff to enter a new staff email and create a link. Copy the link and send it manually; the app does not send email. Only an OWNER may create invitations, and the backend reads the owner's current membership to select the café. Existing account emails are rejected because each account belongs to one café.
+An owner can open Team and invitations from the feedback page, then use Invite staff to enter a staff email and create a link. Copy the link and send it manually; the app does not send email. Only an OWNER may create invitations, and the backend reads the owner's current membership to select the café. Accounts with a current membership are rejected (409), including those in another café. A removed member with no membership can receive a new invitation.
 
 Links use /signup#invite=TOKEN and expire exactly seven days after creation. Angular builds the full link using the current website address, including its port. On localhost, the link works only on the same computer; a shared deployment needs its own reachable address. The fragment keeps the token out of normal HTTP URL/access logs. Links are private and should only be sent to the invited person. The owner can copy the raw link from its creation response; it is not retrievable later from the database.
 
-Open the link while logged out, or in a private browser window. Sign-up shows the café being joined, prefills the invited email and omits the café-name field. The server checks that email case-insensitively. Successful signup creates a MEMBER account in that café; it does not create another café or owner. Normal signup without an invitation still creates a café and OWNER.
+For a new account, open the link while logged out. Sign-up shows the café being joined, prefills the invited email and omits the café-name field. The server checks that email case-insensitively. Successful signup creates a MEMBER account in that café; it does not create another café or owner. Normal signup without an invitation still creates a café and OWNER.
 
 The server generates a 32-byte SecureRandom token and stores only its SHA-256 hash. Creation and preview responses use Cache-Control: no-store. Preview sends the token in a CSRF-protected POST body to /api/auth/invitation, rather than an HTTP URL. Signup sends invitationToken to /api/auth/signup. Invalid, expired or used tokens are rejected without falling back to normal owner signup.
 
-Acceptance locks the invitation row, creates the account and member record, and sets used_at in one transaction. Failed signup rolls back all changes; concurrent acceptance allows one success only. Expiry is checked again at consumption. All original V1–V4 migrations remain unchanged, and no new database settings are required.
+A returning member opens a new invitation, logs in with their existing email and password, and clicks **Accept invitation**. The link is kept through login; an already signed-in matching account can accept directly. A different signed-in account must log out first. Acceptance restores only the MEMBER membership, keeping the same account, password and old feedback author links. Creating or previewing an invitation does not restore access.
+
+The acceptance endpoint takes identity from the session and checks the invited email and current membership again. If the account joined any café after the invitation was created, acceptance returns 409 without consuming the link or changing that membership. This prevents an invitation from moving someone between cafés or adding a second membership.
+
+Acceptance locks the invitation row, creates the new account or reuses the authenticated existing one, inserts the MEMBER record, and sets used_at in one transaction. Returning-account acceptance also locks the user row so competing invitations cannot join two cafés. Failed acceptance rolls back all changes; concurrent acceptance allows one success only. Expiry is checked again at consumption. All original V1–V4 migrations remain unchanged, and no new database settings are required.
 
 ## Owner and member permissions
 

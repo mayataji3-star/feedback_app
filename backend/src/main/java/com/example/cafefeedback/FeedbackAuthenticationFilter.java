@@ -24,6 +24,7 @@ final class FeedbackAuthenticationFilter extends OncePerRequestFilter {
         PathPatternRequestMatcher.withDefaults().matcher("/api/feedback/**"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/options"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/invitations"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/invitations/**"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/membership"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/team"),
         PathPatternRequestMatcher.withDefaults().matcher("/api/team/**")

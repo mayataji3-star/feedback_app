@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
-export interface InvitationPreview { cafeName: string; email: string; expiresAt: string; }
+export interface InvitationPreview { cafeName: string; email: string; expiresAt: string; existingAccount: boolean; }
 export interface CurrentUser { id: number; email: string; createdAt: string; }
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -42,6 +42,10 @@ export class AuthService {
 
   previewInvitation(token: string) {
     return this.http.post<InvitationPreview>('/api/auth/invitation', {token});
+  }
+
+  acceptInvitation(token: string) {
+    return this.http.post<void>('/api/invitations/accept', {token});
   }
 
   login(email: string, password: string) {

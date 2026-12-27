@@ -39,8 +39,27 @@ export class SignupPage {
       if (invitation) this.email = invitation.email;
     });
   }
+  accept(): void {
+    if (this.busy() || !this.invitationToken || !this.invitation() || !this.auth.user()) return;
+    this.busy.set(true); this.error.set('');
+    this.auth.acceptInvitation(this.invitationToken).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { void this.router.navigateByUrl('/feedback', {replaceUrl: true}).finally(() => this.busy.set(false)); },
+      error: (response: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.error.set(response.error?.message || 'Could not accept the invitation. Please try again.');
+      },
+    });
+  }
+  signOut(): void {
+    if (this.busy()) return;
+    this.busy.set(true); this.error.set('');
+    this.auth.logout().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.busy.set(false),
+      error: () => { this.busy.set(false); this.error.set('Could not log out. Please try again.'); },
+    });
+  }
   submit(): void {
-    if (this.busy() || !this.auth.ready() || this.checkingInvite()) return;
+    if (this.busy() || !this.auth.ready() || this.checkingInvite() || this.auth.user() || this.invitation()?.existingAccount) return;
     if (this.invitationToken !== null && !this.invitation()) return;
     this.error.set('');
     if ((this.invitationToken === null && (!this.cafeName.trim() || this.cafeName.trim().length > 120))
@@ -74,7 +93,7 @@ export class SignupPage {
     }
     this.busy.set(true);
     this.auth.initialize().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: user => { this.busy.set(false); if (user) void this.router.navigateByUrl('/feedback'); else if (this.invitationToken !== null) this.retry(); },
+      next: user => { this.busy.set(false); if (this.invitationToken !== null) this.retry(); else if (user) void this.router.navigateByUrl('/feedback'); },
       error: () => this.busy.set(false),
     });
   }

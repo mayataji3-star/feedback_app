@@ -5,6 +5,21 @@
   @if (checkingInvite()) { <p role="status">Checking invitation…</p> }
   @if (invitation(); as invite) { <p>You are joining <strong>{{ invite.cafeName }}</strong> as a member.</p> }
   @if (auth.ready() && !checkingInvite() && (invitationToken === null || invitation())) {
+    @if (auth.user(); as user) {
+      <p>Logged in as <strong>{{ user.email }}</strong>.</p>
+      @if (invitation(); as invite) {
+        @if (user.email.toLowerCase() === invite.email.toLowerCase()) {
+          <p>Accept this invitation to rejoin using your existing account and password.</p>
+          <button type="button" (click)="accept()" [disabled]="busy()">{{ busy() ? 'Joining…' : 'Accept invitation' }}</button>
+        } @else {
+          <p>This invitation is for {{ invite.email }}. Log out and use that account.</p>
+        }
+      }
+      <button type="button" class="secondary" (click)="signOut()" [disabled]="busy()">Log out</button>
+    } @else if (invitation()?.existingAccount) {
+      <p>You already have an account. Log in with <strong>{{ email }}</strong>, then accept this invitation. Your password stays the same.</p>
+      <a routerLink="/login" [fragment]="'invite=' + invitationToken">Log in to accept</a>
+    } @else {
     <form (ngSubmit)="submit()">
       <fieldset [disabled]="busy()">
         @if (invitationToken === null) {
@@ -19,8 +34,9 @@
         <button type="submit" [disabled]="busy() || (invitationToken === null && !cafeName.trim()) || !email.trim() || !password">{{ busy() ? 'Creating account…' : 'Create account' }}</button>
       </fieldset>
     </form>
+    }
   } @else if (!checkingInvite()) {
     <button type="button" (click)="retry()" [disabled]="busy()">Retry connection</button>
   }
-  <p class="auth-switch">Already registered? <a routerLink="/login">Log in</a></p>
+  <p class="auth-switch">Already registered? <a routerLink="/login" [fragment]="invitationToken !== null ? 'invite=' + invitationToken : undefined">Log in</a></p>
 </section>

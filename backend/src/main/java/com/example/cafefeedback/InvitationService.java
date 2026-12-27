@@ -30,7 +30,7 @@ public class InvitationService {
     public record Created(String invitePath, String cafeName, String email, OffsetDateTime expiresAt) {
         @Override public String toString() { return "Created[invitation link redacted]"; }
     }
-    public record Preview(String cafeName, String email, OffsetDateTime expiresAt) {}
+    public record Preview(String cafeName, String email, OffsetDateTime expiresAt, boolean existingAccount) {}
     private record Invitation(long id, long cafeId, String cafeName, String email,
                               OffsetDateTime expiresAt, OffsetDateTime usedAt, long invitedBy) {}
     private OffsetDateTime now() { return OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC); }
@@ -48,8 +48,8 @@ public class InvitationService {
         String normalized=email==null?null:email.strip().toLowerCase(Locale.ROOT);
         var violations=validator.validate(new EmailInput(normalized));
         if (!violations.isEmpty()) throw new ConstraintViolationException(violations);
-        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email)=?)",Boolean.class,normalized)))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"That email already has an account. Invitations are for new accounts.");
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id WHERE lower(u.email)=?)",Boolean.class,normalized)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"That account already belongs to a cafe. It cannot join another cafe.");
         byte[] bytes=new byte[32]; RANDOM.nextBytes(bytes);
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         OffsetDateTime created=now(), expires=created.plusDays(7);
@@ -75,7 +75,9 @@ public class InvitationService {
     @Transactional(readOnly=true)
     public Preview preview(String token) {
         var invitation=find(token,false);
-        return new Preview(invitation.cafeName(),invitation.email(),invitation.expiresAt());
+        boolean existing=Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE lower(email)=?)",Boolean.class,invitation.email()));
+        return new Preview(invitation.cafeName(),invitation.email(),invitation.expiresAt(),existing);
     }
     @Transactional
     public UserAccount accept(String token, String email, String password) {
@@ -84,10 +86,26 @@ public class InvitationService {
         if (email==null || !invitation.email().equals(email.strip().toLowerCase(Locale.ROOT)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use the invited email address.");
         UserAccount account=accounts.createMember(email,password,invitation.cafeId());
+        consume(invitation);
+        return account;
+    }
+    @Transactional
+    public void acceptExisting(String token, long userId) {
+        var invitation=find(token,true);
+        // Lock the account as well: different invite links must not add this user to two cafes.
+        String email=jdbc.queryForObject("SELECT email FROM users WHERE id=? FOR UPDATE",String.class,userId);
+        if (!invitation.email().equalsIgnoreCase(email))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Log in with the invited email address.");
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM memberships WHERE user_id=?)",Boolean.class,userId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"You already belong to a cafe. This invitation cannot be accepted.");
+        jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'MEMBER')",userId,invitation.cafeId());
+        consume(invitation);
+    }
+    private void consume(Invitation invitation) {
         OffsetDateTime accepted=now();
         int updated=jdbc.update("UPDATE invitations SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?",
             accepted,invitation.id(),accepted);
         if (updated!=1) throw invalid(); // Also rolls back account/membership if expiry passed during hashing.
-        return account;
     }
 }

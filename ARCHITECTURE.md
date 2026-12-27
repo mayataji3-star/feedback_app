@@ -36,7 +36,7 @@ Logout is POST-only, invalidates the session, clears authentication and expires 
 
 ## Routed frontend and feedback authors
 
-Angular Router renders LoginPage, SignupPage and FeedbackPage inside the root RouterOutlet. The feedback route uses a functional CanActivateFn guard that waits for AuthService.initialize, which refreshes the CSRF cookie and checks the session with /api/auth/me. A missing session returns a UrlTree pointing to /login. Public auth pages use a guest guard to redirect an already signed-in user to feedback. A feedback/options 401 also triggers the session-expiry interceptor, so expiry after initial navigation returns to login.
+Angular Router renders LoginPage, SignupPage and FeedbackPage inside the root RouterOutlet. The feedback route uses a functional CanActivateFn guard that waits for AuthService.initialize, which refreshes the CSRF cookie and checks the session with /api/auth/me. A missing session returns a UrlTree pointing to /login. Public auth pages use a guest guard to redirect an already signed-in user to feedback, except when an invitation fragment must be preserved for acceptance. A feedback/options 401 also triggers the session-expiry interceptor, so expiry after initial navigation returns to login.
 
 The API joins feedback.created_by to users.id with a LEFT JOIN and selects only the author's email as authorEmail. The join preserves old comments with no author and does not return password hashes. New feedback, list responses, individual lookup and idempotent retries all include the authorEmail field. Angular renders the email with text interpolation and shows Unknown (older feedback) when it is null. This uses the existing V3 schema; no additional migration or account-name field is introduced.
 
@@ -149,3 +149,9 @@ sequenceDiagram
 FeedbackService.categorise uses the same server-side membership lookup and an UPDATE constrained by both entry ID and cafe_id. Both roles can categorise; foreign IDs return 404. The update does not change created_by, created_at or the monthly count. Category values are parsed as FeedbackCategory, including null to clear an optional category.
 
 Angular's /team route uses the existing auth guard. TeamPage renders the member list and owner controls; InvitationsPanel continues to enforce its own visible role check. These UI checks do not authorize requests. FeedbackAuthenticationFilter also covers team requests so anonymous writes return 401 before CSRF validation; signed-in writes still require a valid CSRF cookie/header.
+
+## Returning staff
+
+A removed account can still log in, but MembershipService blocks café access until a new invitation is accepted. Invitation preview reports whether the invited email has an existing account. Angular preserves the invite fragment through login and offers explicit acceptance instead of duplicate signup.
+
+POST /api/invitations/accept requires the session and CSRF. InvitationService.acceptExisting locks the invitation and the user row, checks that the session account matches the invited email and has no current membership, then inserts a MEMBER membership and consumes the invitation in one transaction. Locking the user row serializes different invitations for the same account. Expired/used links and conflicting memberships leave the invitation and account unchanged. There is no change to password hashes, feedback authors or the existing migrations.
