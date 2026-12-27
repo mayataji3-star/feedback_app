@@ -13,7 +13,7 @@ We store a hash of the token so if someone steals the database they dont get usa
 - Renamed it “Existing Cafe”
 - Kept all the old accounts and comments
 - Made the first created account the owner
-- Made the other accounts staff members of that cafe
+- Made the other accounts staff members of that cafe 
  I choose this so nothing already saved get lost , new people signing up can create their own separate cafes
 
  7- in CafeIsolationIntegrationTest, the test listingAndLookupIgnoreBrowserCafeClaimsAndHideForeignIds creates feedback for cafes A and B and then checks that a user from cafe A: Sees only cafe A’s comments and gets 404 when trying to open cafe B’s comment
