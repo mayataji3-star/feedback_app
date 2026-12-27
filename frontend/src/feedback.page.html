@@ -44,7 +44,7 @@
 
           @if (board(); as data) {
             <p class="usage">{{ data.usedThisMonth }} of {{ data.monthlyLimit }} entries used this month</p>
-            <p class="hint">Free plan · Resets {{ resetDate(data.resetsAt) }} at midnight, Jordan time.</p>
+            <p class="hint">Resets {{ resetDate(data.resetsAt) }} at midnight, Jordan time.</p>
             @if (data.usedThisMonth >= data.monthlyLimit) {
               <p class="limit">Monthly limit reached. Your saved feedback stays available.</p>
             }
