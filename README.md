@@ -98,6 +98,7 @@ Flyway applies the versioned SQL migrations in backend/src/main/resources/db/mig
 | /login | Log in | Signed-out users |
 | /signup | Create an account | Signed-out users |
 | /feedback | Feedback form and saved list | Signed-in users |
+| /reports/weekly | Weekly database counts | Signed-in café members |
 | /team | Café team, invitations and member removal | Signed-in café members |
 
 The root address redirects to /feedback. Its Angular authGuard verifies the session with /api/auth/me before the feedback component is displayed and returns a login redirect when no user is signed in. Signed-in users visiting /login or /signup normally return to /feedback. Invitation fragments are preserved through login, and /signup#invite=TOKEN remains available to signed-in users for explicit acceptance. If the backend cannot be reached, the login/signup page provides a retry action.
@@ -150,6 +151,7 @@ For HTTPS deployments, set SESSION_COOKIE_SECURE=true. Local HTTP development us
 | GET | /api/feedback/{id} | Fetch one entry; return 404 when missing |
 | POST | /api/feedback | Save feedback |
 | PATCH | /api/feedback/{id}/category | Change or clear an existing entry category within the current café |
+| GET | /api/reports/weekly | Database counts for the week containing optional date=YYYY-MM-DD |
 | GET | /api/team | List current café members, role and café name |
 | DELETE | /api/team/{userId} | Owner-only: remove a member from the current café |
 | GET | /api/options | List allowed sources and categories |
@@ -222,3 +224,13 @@ The feedback page shows the café name, signed-in email and current role. Team a
 The backend independently checks every permission using the current database membership. Members receive 403 for invite or removal attempts, regardless of visible buttons. Self-removal by an owner returns 409. Removing a nonexistent member or someone from another café returns 404. Removal deletes only the membership: the account and feedback author references remain. A removed member's next café request returns 403 even with the same login session. They can still log out.
 
 Both roles can change a saved entry's category using its dropdown. PATCH /api/feedback/{id}/category accepts a fixed category value or null for Uncategorized, requires CSRF and restricts the update to the current café. It preserves the author, creation time and monthly entry count; another café's entry returns 404. Backend role, self-removal, isolation, CSRF and retained-session removal tests run with mvn verify.
+
+## Weekly feedback report
+
+Open Weekly report from the feedback or team page. Select any date and choose Show week. The server selects the Sunday through Saturday containing that date in Asia/Amman; without a date the API uses the current week in that timezone.
+
+GET /api/reports/weekly returns the café name, role, weekStart, weekEnd, timeZone, totalComments, categories and sources. SQL COUNT(*) groups saved feedback by category and source within the café derived from the current server-side membership. All defined categories and sources are included with zero counts where needed; feedback with no category appears as Uncategorized. Totals are summed from these database counts, with no AI requests or AI-generated numbers.
+
+The time filter includes Sunday at local midnight and excludes the next Sunday at local midnight. Local timezone rules determine both instants, including historical daylight-saving changes. Each report is read from a consistent database snapshot. Counts refer to saved feedback creation times and the current saved categories.
+
+Owners and members have the same reporting access. Anonymous requests return 401; removed members return 403 even with an existing session. Browser café parameters cannot select a different café. Empty weeks show zero, and failed requests show a retry action without stale counts. No new settings or database migrations are required.

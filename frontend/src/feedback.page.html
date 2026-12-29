@@ -4,6 +4,7 @@
     @if (board(); as data) { <p>Your role: <strong>{{ data.role === 'OWNER' ? 'Owner' : 'Member' }}</strong></p> }
     <p>Logged in as <strong>{{ auth.user()?.email }}</strong></p>
   </div>
+  <a routerLink="/reports/weekly">Weekly report</a>
   <a routerLink="/team">Team and invitations</a>
   <button class="secondary" type="button" (click)="logout()" [disabled]="signingOut() || saving() || changingCategory() !== null">
     {{ signingOut() ? 'Logging out…' : 'Log out' }}

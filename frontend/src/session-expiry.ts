@@ -9,7 +9,7 @@ export const sessionExpiryInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   return next(request).pipe(catchError((error: HttpErrorResponse) => {
-    if (error.status === 401 && /^\/api\/(feedback(?:[/?]|$)|options(?:[/?]|$)|invitations(?:[/?]|$)|membership(?:[/?]|$)|team(?:[/?]|$))/.test(request.url)) {
+    if (error.status === 401 && /^\/api\/(reports(?:[/?]|$)|feedback(?:[/?]|$)|options(?:[/?]|$)|invitations(?:[/?]|$)|membership(?:[/?]|$)|team(?:[/?]|$))/.test(request.url)) {
       auth.user.set(null);
       auth.ready.set(false);
       auth.notice.set('Your session ended. Please log in again.');

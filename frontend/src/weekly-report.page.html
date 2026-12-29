@@ -1,0 +1,51 @@
+<nav class="account-bar" aria-label="Report navigation">
+  <a routerLink="/feedback">Back to feedback</a>
+  <a routerLink="/team">Team and invitations</a>
+</nav>
+<section class="form-panel" aria-labelledby="weekly-heading">
+  <h2 id="weekly-heading">Weekly feedback report</h2>
+  <p>Choose any date in a week. Weeks run Sunday to Saturday in Asia/Amman.</p>
+  <form class="week-picker" (ngSubmit)="load()">
+    <div>
+      <label for="report-date">Date in the week</label>
+      <input id="report-date" name="reportDate" type="date" min="0001-01-01" max="9999-12-31"
+             [(ngModel)]="selectedDate" required>
+    </div>
+    <button type="submit" [disabled]="!selectedDate">Show week</button>
+  </form>
+  <p class="hint">Counts are calculated from saved feedback. AI is not needed for this report.</p>
+  @if (loading()) { <p role="status">Loading weekly counts…</p> }
+  @if (error()) {
+    <p class="notice error" role="alert">{{ error() }}</p>
+    <button type="button" class="secondary" (click)="load()" [disabled]="!selectedDate">Try again</button>
+  }
+  @if (report(); as data) {
+    <div aria-live="polite">
+      <p><strong>{{ data.cafeName }}</strong> · {{ data.role === 'OWNER' ? 'Owner' : 'Member' }}</p>
+      <h3>{{ displayDate(data.weekStart) }} – {{ displayDate(data.weekEnd) }}</h3>
+      <p>Sunday to Saturday · {{ data.timeZone }}</p>
+      <p class="report-total"><strong>{{ data.totalComments }}</strong> comments this week</p>
+      @if (data.totalComments === 0) { <p>No feedback was saved in this week.</p> }
+      <div class="report-grid">
+        <table class="report-table">
+          <caption>By category</caption>
+          <thead><tr><th scope="col">Category</th><th scope="col">Comments</th></tr></thead>
+          <tbody>
+            @for (item of data.categories; track item.value) {
+              <tr><th scope="row">{{ item.label }}</th><td>{{ item.count }}</td></tr>
+            }
+          </tbody>
+        </table>
+        <table class="report-table">
+          <caption>By source</caption>
+          <thead><tr><th scope="col">Source</th><th scope="col">Comments</th></tr></thead>
+          <tbody>
+            @for (item of data.sources; track item.value) {
+              <tr><th scope="row">{{ item.label }}</th><td>{{ item.count }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</section>

@@ -155,3 +155,9 @@ Angular's /team route uses the existing auth guard. TeamPage renders the member 
 A removed account can still log in, but MembershipService blocks café access until a new invitation is accepted. Invitation preview reports whether the invited email has an existing account. Angular preserves the invite fragment through login and offers explicit acceptance instead of duplicate signup.
 
 POST /api/invitations/accept requires the session and CSRF. InvitationService.acceptExisting locks the invitation and the user row, checks that the session account matches the invited email and has no current membership, then inserts a MEMBER membership and consumes the invitation in one transaction. Locking the user row serializes different invitations for the same account. Expired/used links and conflicting memberships leave the invitation and account unchanged. There is no change to password hashes, feedback authors or the existing migrations.
+
+## Weekly database counts
+
+WeeklyReportController accepts a date and takes the account ID from the session. WeeklyReportService reads the current membership and converts the containing Sunday and next Sunday from Asia/Amman local midnight into database instants. A read-only repeatable-read transaction groups only that café's feedback with SQL COUNT(*) by category and source, including the start and excluding the end. The service adds zero-valued fixed choices and sums the database groups into the total. No AI service is called.
+
+Angular's guarded /reports/weekly page selects a date, displays the returned Sunday-to-Saturday range, and renders the category and source counts. Changing weeks cancels the preceding request. Failed requests clear old counts and offer retry; 401 responses use the existing session-expiry redirect. Both roles are allowed, and removed members fail the fresh membership lookup.
