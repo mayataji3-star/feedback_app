@@ -49,6 +49,9 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - name: Check incremental Windows updater
+        shell: pwsh
+        run: ./scripts/test_weekly_updater.ps1
   docker-smoke:
     runs-on: ubuntu-latest
     steps:

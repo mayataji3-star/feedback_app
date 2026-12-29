@@ -47,6 +47,7 @@ else:
     raise SystemExit('Application did not become healthy.')
 
 request('/api/auth/me', expected=401)
+request('/api/reports/weekly', expected=401)
 email = f'smoke-{uuid.uuid4().hex}@example.com'
 password = secrets.token_urlsafe(20)
 request('/api/auth/csrf', expected=204)
@@ -59,6 +60,11 @@ csrf = {'headerName': 'X-XSRF-TOKEN', 'token': next(cookie.value for cookie in c
 saved = request('/api/feedback', 'POST', {'comment': 'Authenticated CI smoke test', 'source': 'OTHER', 'requestId': str(uuid.uuid4())}, csrf, expected=201)
 assert saved['authorEmail'] == account['email']
 assert any(row['id'] == saved['id'] and row['authorEmail'] == account['email'] for row in request('/api/feedback')['entries'])
+weekly = request('/api/reports/weekly')
+assert weekly['totalComments'] == 1
+assert weekly['timeZone'] == 'Asia/Amman'
+assert sum(row['count'] for row in weekly['categories']) == 1
+assert sum(row['count'] for row in weekly['sources']) == 1
 invite_email = f'invited-{uuid.uuid4().hex}@example.com'
 invitation = request('/api/invitations', 'POST', {'email': invite_email}, csrf, expected=201)
 assert invitation['invitePath'].startswith('/signup#invite=')
@@ -80,6 +86,7 @@ assert any(row['id'] == saved['id'] for row in request('/api/feedback')['entries
 request('/api/invitations', 'POST', {'email': 'blocked@example.com'}, csrf, expected=403)
 request('/api/auth/signup', 'POST', {'email': invite_email, 'password': password, 'invitationToken': invite_token}, csrf, expected=400)
 assert len(request('/api/team')['members']) == 2
+assert request('/api/reports/weekly')['totalComments'] == 1
 request(f"/api/feedback/{saved['id']}/category", 'PATCH', {'category': 'SERVICE'}, csrf)
 request(f"/api/team/{account['id']}", 'DELETE', csrf=csrf, expected=403)
 member_cookies, member_client = cookies, client
@@ -96,6 +103,7 @@ request(f"/api/team/{account['id']}", 'DELETE', csrf=csrf, expected=409)
 request(f"/api/team/{member['id']}", 'DELETE', csrf=csrf, expected=204)
 assert len(request('/api/team')['members']) == 1
 request('/api/feedback', cookie=member_cookie, expected=403)
+request('/api/reports/weekly', cookie=member_cookie, expected=403)
 reinvite = request('/api/invitations', 'POST', {'email': invite_email.upper()}, csrf, expected=201)
 rejoin_token = reinvite['invitePath'].split('#invite=', 1)[1]
 request('/api/invitations', 'POST', {'email': email}, csrf, expected=409)
@@ -111,4 +119,4 @@ assert request('/api/membership')['role'] == 'MEMBER'
 assert len(request('/api/team')['members']) == 2
 request('/api/invitations/accept', 'POST', {'token': rejoin_token}, csrf, expected=400)
 request('/api/auth/logout', 'POST', {}, csrf, expected=204)
-print('PASS: sessions, feedback, invitations, member permissions, categories, team list, owner protection and removal/rejoin with the same account and live session.')
+print('PASS: sessions, feedback, invitations, member permissions, categories, team list, owner protection weekly database counts and removal/rejoin with the same account and live session.')

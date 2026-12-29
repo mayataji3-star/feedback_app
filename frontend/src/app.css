@@ -75,3 +75,15 @@ footer { margin-top: 34px; font-size: 12px; }
 .category-control label { margin-top: 0; }
 .category-control select { margin-bottom: 0; }
 .account-bar { flex-wrap: wrap; }
+
+.week-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin-bottom: 18px; }
+.week-picker label { margin-top: 0; }
+.week-picker button[type=submit] { margin: 0; width: auto; }
+.report-total { font-size: 20px; margin: 24px 0; }
+.report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.report-table caption { text-align: left; font-size: 18px; font-weight: 650; margin-bottom: 12px; }
+.report-table th, .report-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #dce1d8; }
+.report-table td:last-child, .report-table thead th:last-child { text-align: right; }
+.report-table tbody th { font-weight: 400; }
+@media (max-width: 740px) { .report-grid { grid-template-columns: 1fr; } }
