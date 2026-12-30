@@ -184,7 +184,7 @@ See the [GitHub checks](https://github.com/mayataji3-star/feedback_app/actions/w
 
 See ARCHITECTURE.md for the request flow and database design.
 
-The app supports accounts, session login and feedback entry/listing within the signed-in user's café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Owners can create staff invitation links and remove members. Both roles can view their café team and categorise feedback. AI summaries and simulated billing are planned for later stages.
+The app supports accounts, session login and feedback entry/listing within the signed-in user's café. The backend fills feedback.created_by from the authenticated session, and existing comments may have no author. Owners can create staff invitation links and remove members. Both roles can view their café team and categorise feedback. AI themes are available on weekly reports. Simulated billing is planned for a later stage.
 
 ## Stop the application
 
@@ -234,3 +234,35 @@ GET /api/reports/weekly returns the café name, role, weekStart, weekEnd, timeZo
 The time filter includes Sunday at local midnight and excludes the next Sunday at local midnight. Local timezone rules determine both instants, including historical daylight-saving changes. Each report is read from a consistent database snapshot. Counts refer to saved feedback creation times and the current saved categories.
 
 Owners and members have the same reporting access. Anonymous requests return 401; removed members return 403 even with an existing session. Browser café parameters cannot select a different café. Empty weeks show zero, and failed requests show a retry action without stale counts. No new settings or database migrations are required.
+
+## AI themes and saved summaries
+
+Weekly report includes an **AI-generated themes and summary** panel. Both café roles can view saved results. Only the OWNER can generate/regenerate, rename a theme title or remove a theme. Permissions are checked in the backend on each request; other cafés' theme IDs return 404. State-changing requests require the existing session and CSRF cookie/header.
+
+Generation needs at least five comments in the selected Sunday–Saturday week in Asia/Amman. With fewer comments the page explains the minimum and the backend returns 409 before contacting Groq. Database counts and saved summaries remain available when Groq is unconfigured, rate-limited or unavailable.
+
+The backend uses Groq's `openai/gpt-oss-20b` with strict JSON-schema output. The overall summary contains two or three short sentences. There are at most five themes, each with a short title, a one-sentence explanation and up to ten representative supporting comments. Original supporting text is loaded from PostgreSQL, not copied from the model's response. Titles edited by the owner are labelled. Removing a theme preserves the original feedback; regeneration replaces the saved themes and any edits after confirmation.
+
+### Configure Groq
+
+Set `GROQ_API_KEY` only in the backend environment. For local Java development, stop the existing backend and run from the repository root in PowerShell:
+
+```powershell
+$env:GROQ_API_KEY = 'YOUR_GROQ_API_KEY'
+mvn -f .\backend\pom.xml spring-boot:run
+```
+
+For Docker, put `GROQ_API_KEY=...` in the ignored root `.env`, then rebuild/restart the backend with Docker Compose. Never commit the key or put it in Angular. The API key is not required to start the app, read counts or view saved themes. Flyway applies V5 automatically; V1–V4 are unchanged and existing users, memberships and feedback are preserved.
+
+Optional `GROQ_MAX_INPUT_BYTES` defaults to 12000 (allowed 11000–100000). It bounds the entire serialized request, including prompt and schema, rather than assuming the whole week fits one call. Requests reserve 2048 completion tokens. Full comments are partitioned without truncation; bounded drafts are combined until one summary remains. Every provider request contains evidence from one café/week only. All comments are considered, but displayed theme citations are representative examples. Very large inputs, a generation budget of two minutes, provider timeouts and account-specific rate limits fail with a retryable message rather than saving partial results. The original saved result remains intact.
+
+Returned JSON is checked for shape, text lengths, at most five themes and valid nonduplicate citation IDs. IDs must come from the input sent to that particular provider request. Before saving, the backend checks them again against the current café/week comments. It rejects feedback or summary changes during generation instead of overwriting a newer result or owner edit. A saved summary is marked out of date if the week's feedback changes. Comments and draft text are treated as untrusted data, and Angular displays them through escaped text interpolation.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | /api/reports/weekly/summary?date=YYYY-MM-DD | Both roles: retrieve this café's saved summary and minimum-feedback status |
+| POST | /api/reports/weekly/summary | Owner: generate/regenerate from JSON date |
+| PATCH | /api/reports/weekly/themes/{id} | Owner: rename a theme with JSON title (1–80 characters) |
+| DELETE | /api/reports/weekly/themes/{id} | Owner: remove a theme while retaining its original feedback |
+
+Tests use a fake Groq HTTP server or a mocked generator. They do not require real API credentials or make paid requests. Provider integration follows the [Groq structured-output documentation](https://console.groq.com/docs/structured-outputs).

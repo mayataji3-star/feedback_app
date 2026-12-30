@@ -161,3 +161,20 @@ POST /api/invitations/accept requires the session and CSRF. InvitationService.ac
 WeeklyReportController accepts a date and takes the account ID from the session. WeeklyReportService reads the current membership and converts the containing Sunday and next Sunday from Asia/Amman local midnight into database instants. A read-only repeatable-read transaction groups only that café's feedback with SQL COUNT(*) by category and source, including the start and excluding the end. The service adds zero-valued fixed choices and sums the database groups into the total. No AI service is called.
 
 Angular's guarded /reports/weekly page selects a date, displays the returned Sunday-to-Saturday range, and renders the category and source counts. Changing weeks cancels the preceding request. Failed requests clear old counts and offer retry; 401 responses use the existing session-expiry redirect. Both roles are allowed, and removed members fail the fresh membership lookup.
+
+## AI themes
+
+V5 adds weekly_summaries (unique café/week, overall text, generator account, timestamp, input fingerprint and revision), summary_themes (up to five positioned themes), and theme_comments (links to original feedback). The saved-result endpoint checks current membership; generation and edits also require OWNER. GET counts remain independent of all AI code.
+
+WeeklySummaryService reads an owner-authorized input snapshot using WeeklyWindow. ThemeGenerator partitions full comment text into bounded inputs and merges structured drafts; GroqClient sends only string IDs and text to the fixed Groq model with a strict schema, hidden reasoning, completion limits and timeouts. It validates each response and accepts only citations supplied in that individual request. No account email, password or session cookie is sent to the model.
+
+```mermaid
+flowchart TD
+    A["Owner: Generate summary"] --> B["API: session, CSRF and current owner"]
+    B --> C["PostgreSQL: this cafe and week"]
+    B --> D["Groq: bounded comments and draft merging"]
+    D --> E["API: validate citations and recheck input"]
+    E --> C
+```
+
+Network calls run outside database transactions. Saving locks the café row, checks current ownership, compares the full input fingerprint and prior summary revision, and verifies citations in the café/week input again. Themes and their support links are replaced atomically only after all checks pass. Rename/remove operations update the revision so an in-flight generation cannot overwrite an owner correction. Failed generation leaves the previous summary untouched. Both roles read the original supporting text through café/week-scoped joins. The Angular panel loads saved summaries separately from database counts and ignores stale responses after a week change.

@@ -1,18 +1,15 @@
 package com.example.cafefeedback;
 
 import java.time.*;
-import java.time.temporal.TemporalAdjusters;
 import java.util.*;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class WeeklyReportService {
-    static final ZoneId ZONE = ZoneId.of("Asia/Amman");
+    static final ZoneId ZONE = WeeklyWindow.ZONE;
     private final JdbcTemplate jdbc;
     private final MembershipService memberships;
     private final Clock clock;
@@ -30,17 +27,9 @@ public class WeeklyReportService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Report report(long userId, String date) {
         var membership = memberships.require(userId);
-        LocalDate selected;
-        try {
-            selected = date == null ? LocalDate.now(clock.withZone(ZONE)) : LocalDate.parse(date);
-            if (selected.getYear() < 1 || selected.getYear() > 9999) throw new DateTimeException("Unsupported year");
-        } catch (DateTimeException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid date in YYYY-MM-DD format.");
-        }
-        LocalDate sunday = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
-        // Use local midnights, not a fixed UTC offset or a fixed number of hours.
-        OffsetDateTime start = sunday.atStartOfDay(ZONE).toOffsetDateTime();
-        OffsetDateTime end = sunday.plusWeeks(1).atStartOfDay(ZONE).toOffsetDateTime();
+        var window = WeeklyWindow.at(date, clock);
+        LocalDate sunday = window.sunday();
+        OffsetDateTime start = window.start(), end = window.end();
         String name = jdbc.queryForObject("SELECT name FROM cafes WHERE id=?", String.class, membership.cafeId());
         var groups = jdbc.query("""
             SELECT category, source, COUNT(*) AS comment_count

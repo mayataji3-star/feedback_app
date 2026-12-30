@@ -1,3 +1,4 @@
+import { AiSummaryPanel } from './ai-summary.panel';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -13,7 +14,7 @@ interface WeeklyReport {
 
 @Component({
   selector: 'app-weekly-report-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, AiSummaryPanel],
   templateUrl: './weekly-report.page.html',
 })
 export class WeeklyReportPage {

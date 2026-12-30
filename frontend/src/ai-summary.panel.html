@@ -1,0 +1,50 @@
+<section class="ai-summary" aria-labelledby="ai-summary-heading">
+  <h3 id="ai-summary-heading">AI-generated themes and summary</h3>
+  <p class="hint">AI can make mistakes. Compare each theme with its original supporting comments. Database counts above are independent of this summary.</p>
+  @if (loading()) { <p role="status">Loading saved themes…</p> }
+  @if (error()) {
+    <p class="notice error" role="alert">{{ error() }}</p>
+    <button type="button" class="secondary" (click)="refresh()" [disabled]="busy() || loading()">Reload saved summary</button>
+  }
+  @if (notice()) { <p class="notice success" role="status">{{ notice() }}</p> }
+  @if (data(); as view) {
+    @if (!view.enoughFeedback) { <p class="notice">There isn't enough feedback yet. At least 5 comments are needed to generate a summary.</p> }
+    @if (role === 'OWNER') {
+      <button type="button" (click)="generate()" [disabled]="busy() || loading() || !view.enoughFeedback">
+        {{ busy() ? 'Saving changes…' : view.saved ? 'Regenerate summary' : 'Generate summary' }}
+      </button>
+      <p class="hint">Generation sends this café's selected-week comments to Groq. Regeneration replaces the saved themes and title edits.</p>
+    }
+    @if (busy()) { <p role="status">Please wait. AI generation can take a little while.</p> }
+    @if (view.saved; as saved) {
+      <p class="hint">AI-generated with {{ saved.model }} · Saved {{ generatedDate(saved.generatedAt) }} (Asia/Amman)</p>
+      @if (saved.stale) { <p class="notice">Feedback has changed since this summary was generated. It may be out of date.</p> }
+      <p class="ai-overall" dir="auto">{{ saved.summary }}</p>
+      @if (saved.themes.length === 0) { <p>No themes are currently saved for this week.</p> }
+      @for (theme of saved.themes; track theme.id) {
+        <article class="ai-theme">
+          <h4 dir="auto">{{ theme.title }}</h4>
+          @if (theme.renamed) { <p class="hint">Title edited by the café owner.</p> }
+          <p dir="auto">{{ theme.explanation }}</p>
+          <details open>
+            <summary>Original supporting comments ({{ theme.comments.length }})</summary>
+            @for (comment of theme.comments; track comment.id) {
+              <blockquote><p class="comment" dir="auto">{{ comment.comment }}</p><cite>Comment #{{ comment.id }}</cite></blockquote>
+            }
+            @if (theme.comments.length === 0) { <p>The supporting comments are no longer available.</p> }
+          </details>
+          @if (role === 'OWNER') {
+            <form class="theme-title-form" (ngSubmit)="rename(theme)">
+              <label [for]="'theme-title-' + theme.id">Rename theme</label>
+              <input [id]="'theme-title-' + theme.id" [name]="'themeTitle' + theme.id" [(ngModel)]="titles[theme.id]" maxlength="80" required [disabled]="busy() || loading()">
+              <div class="theme-actions">
+                <button type="submit" class="secondary" [disabled]="busy() || loading() || !titles[theme.id]?.trim()">Save title</button>
+                <button type="button" class="secondary" (click)="remove(theme)" [disabled]="busy() || loading()">Remove theme</button>
+              </div>
+            </form>
+          }
+        </article>
+      }
+    } @else { <p>No AI summary has been saved for this week.</p> }
+  }
+</section>

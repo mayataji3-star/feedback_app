@@ -21,6 +21,8 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/cafe_feedback
       SPRING_DATASOURCE_USERNAME: cafe_app
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MAX_INPUT_BYTES: ${GROQ_MAX_INPUT_BYTES:-12000}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-cafe_local_dev}
     depends_on:

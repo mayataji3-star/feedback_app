@@ -58,7 +58,7 @@ class FeedbackIntegrationTest extends PostgresIntegrationSupport {
     @Test
     void flywayBuildsRealPostgresSchema() {
         assertThat(jdbc.queryForObject("SELECT version()", String.class)).contains("PostgreSQL 17");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isEqualTo(5);
         assertThat(service.board(fixtureUserId).cafeName()).isEqualTo("Test Cafe");
     }
     @Test
