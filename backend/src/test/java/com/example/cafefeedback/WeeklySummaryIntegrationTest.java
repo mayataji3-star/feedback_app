@@ -35,10 +35,10 @@ class WeeklySummaryIntegrationTest extends PostgresIntegrationSupport {
         cafe=jdbc.queryForObject("SELECT cafe_id FROM memberships WHERE user_id=?",Long.class,owner.id());
         member=accounts.createMember("member@x.com",PASSWORD,cafe);
         other=accounts.create("other@x.com",PASSWORD,"Cafe B");
-        when(generator.generate(anyList())).thenAnswer(invocation->{
+        doAnswer(invocation->{
             List<AiThemes.Comment> input=invocation.getArgument(0);
             return draft(input.getFirst().id());
-        });
+        }).when(generator).generate(anyList());
     }
     AiThemes.Draft draft(long id) { return new AiThemes.Draft(List.of("Service is a recurring topic.","Read the supporting comments for details."),
         List.of(new AiThemes.ThemeDraft("Service","Customers comment on the service.",List.of(id)))); }
@@ -109,14 +109,14 @@ class WeeklySummaryIntegrationTest extends PostgresIntegrationSupport {
         long old=jdbc.queryForObject("INSERT INTO feedback(cafe_id,request_id,comment,source,created_at) VALUES (?,?,?,'OTHER','2026-10-01T00:00:00Z') RETURNING id",
             Long.class,cafe,UUID.randomUUID(),"Different week");
         for(long bad:List.of(foreign,old,Long.MAX_VALUE)) {
-            when(generator.generate(anyList())).thenReturn(draft(bad));
+            doReturn(draft(bad)).when(generator).generate(anyList());
             mvc.perform(as(owner,generate())).andExpect(status().isBadGateway());
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_summaries",Long.class)).isZero();
     }
     @Test void failedRegenerationKeepsSavedSummaryAndCountsAvailable() throws Exception {
         five(owner);var before=summaries.generate(owner.id(),DATE).saved();
-        when(generator.generate(anyList())).thenThrow(GroqClient.unavailable("Groq is busy. Please try again later."));
+        doThrow(GroqClient.unavailable("Groq is busy. Please try again later.")).when(generator).generate(anyList());
         mvc.perform(as(owner,generate())).andExpect(status().isServiceUnavailable());
         assertThat(summaries.view(member.id(),DATE).saved()).isEqualTo(before);
         mvc.perform(as(member,get("/api/reports/weekly"))).andExpect(status().isOk()).andExpect(jsonPath("$.totalComments").value(5));
@@ -131,15 +131,15 @@ class WeeklySummaryIntegrationTest extends PostgresIntegrationSupport {
     }
     @Test void changesDuringGenerationDoNotOverwriteExistingSavedData() {
         five(owner);var old=summaries.generate(owner.id(),DATE).saved();
-        when(generator.generate(anyList())).thenAnswer(invocation->{
+        doAnswer(invocation->{
             summaries.rename(owner.id(),old.themes().getFirst().id(),"Keep my edit");return draft(old.themes().getFirst().comments().getFirst().id());
-        });
+        }).when(generator).generate(anyList());
         assertThatThrownBy(()->summaries.generate(owner.id(),DATE)).isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(409));
         assertThat(summaries.view(member.id(),DATE).saved().themes().getFirst().title()).isEqualTo("Keep my edit");
     }
     @Test void feedbackAddedDuringGenerationRejectsStaleResultAndShowsSavedSummaryAsOutdated() {
         five(owner);var old=summaries.generate(owner.id(),DATE).saved();
-        when(generator.generate(anyList())).thenAnswer(invocation->{add(owner,"New comment during generation");return draft(old.themes().getFirst().comments().getFirst().id());});
+        doAnswer(invocation->{add(owner,"New comment during generation");return draft(old.themes().getFirst().comments().getFirst().id());}).when(generator).generate(anyList());
         assertThatThrownBy(()->summaries.generate(owner.id(),DATE)).isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(409));
         var view=summaries.view(member.id(),DATE);assertThat(view.commentCount()).isEqualTo(6);
         assertThat(view.saved().stale()).isTrue();assertThat(view.saved().summary()).isEqualTo(old.summary());
