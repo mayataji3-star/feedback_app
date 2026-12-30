@@ -24,7 +24,7 @@ class AiMigrationTest extends PostgresIntegrationSupport {
                 String hash="$2a$12$"+"a".repeat(53);
                 long owner=jdbc.queryForObject("INSERT INTO users(email,password_hash) VALUES ('legacy@x.com',?) RETURNING id",Long.class,hash);
                 jdbc.update("INSERT INTO memberships(user_id,cafe_id,role) VALUES (?,?,'OWNER')",owner,cafe);
-                long feedback=jdbc.queryForObject("INSERT INTO feedback(cafe_id,request_id,comment,source,created_by) VALUES (?,?,?,'OTHER',?) RETURNING id",
+                long feedback=jdbc.queryForObject("INSERT INTO feedback(cafe_id,request_id,comment,source,created_by,created_at) VALUES (?,?,?,'OTHER',?,CURRENT_TIMESTAMP) RETURNING id",
                     Long.class,cafe,UUID.randomUUID(),"Existing saved comment",owner);
                 var flyway=Flyway.configure().dataSource(source).schemas(schema).defaultSchema(schema).load();
                 assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
